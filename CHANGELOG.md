@@ -15,6 +15,10 @@
   from `requested_at` to `expires_at` is shorter fails, in a full lifecycle and as a
   standalone `approval-request` record.
   ([humanitylabs-org/wizard-agent-service#597](https://github.com/humanitylabs-org/wizard-agent-service/issues/597))
+- `scope.targets` on a standing grant limits it to named review target values, such as
+  the recipients a reply may go to. An auto approval for any other target fails, and only
+  members the action schema marks as review targets can be scoped.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
 
 ## 3.4.1
 

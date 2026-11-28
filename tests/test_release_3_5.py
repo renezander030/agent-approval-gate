@@ -108,5 +108,29 @@ class MinimumReviewWindowTests(unittest.TestCase):
                       record_errors("approval-request", request))
 
 
+class TargetScopedGrantTests(unittest.TestCase):
+    """A standing grant can be narrowed to named review targets, such as recipients."""
+
+    def setUp(self) -> None:
+        self.envelope = load("examples/standing-grant-envelope.json")
+        self.grant = self.envelope["approvals"][0]["standing_grant"]
+        self.to = self.envelope["proposal"]["payload"]["to"]
+
+    def scoped(self, targets: dict) -> dict:
+        self.grant["scope"]["targets"] = targets
+        return rebind_approval(self.envelope)
+
+    def test_grant_covers_its_target(self) -> None:
+        self.assertEqual(validate_envelope(self.scoped({"to": list(self.to) + ["billing@customer.example"]})), [])
+
+    def test_grant_for_another_recipient_is_refused(self) -> None:
+        errors = validate_envelope(self.scoped({"to": ["someone-else@customer.example"]}))
+        self.assertIn(f"approval {self.envelope['approvals'][0]['approval_id']} standing grant does not cover target to", errors)
+
+    def test_grant_can_only_scope_review_targets(self) -> None:
+        errors = validate_envelope(self.scoped({"subject": ["anything"]}))
+        self.assertIn(f"approval {self.envelope['approvals'][0]['approval_id']} standing grant scopes subject, which is not a review target", errors)
+
+
 if __name__ == "__main__":
     unittest.main()

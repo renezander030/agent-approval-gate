@@ -875,8 +875,29 @@ def separation_conflicts(identifier: str, request: dict[str, Any], agents: set[s
     return conflicts
 
 
+def grant_target_errors(
+    label: str, scope: dict[str, Any], proposal: dict[str, Any], schema_files: dict[str, Path] | None
+) -> list[str]:
+    """A target-scoped grant covers only the review target values it names."""
+    targets = scope.get("targets")
+    if not targets:
+        return []
+    errors: list[str] = []
+    fields = review_target_fields(proposal, schema_files) or []
+    for name, allowed in targets.items():
+        if name not in fields:
+            errors.append(f"{label} standing grant scopes {name}, which is not a review target")
+            continue
+        value = proposal["payload"].get(name, [])
+        values = value if isinstance(value, list) else [value]
+        if any(not isinstance(item, str) or item not in allowed for item in values):
+            errors.append(f"{label} standing grant does not cover target {name}")
+    return errors
+
+
 def standing_grant_errors(
-    proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]]
+    proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]],
+    schema_files: dict[str, Path] | None = None,
 ) -> list[str]:
     """An auto approval under a standing grant stays inside what the granting human allowed."""
     errors: list[str] = []
@@ -899,6 +920,7 @@ def standing_grant_errors(
             errors.append(f"{label} standing grant does not cover {proposal['action_type']}")
         if RISK_ORDER[proposal["risk"]] > RISK_ORDER[scope["max_risk"]]:
             errors.append(f"{label} standing grant does not cover {proposal['risk']} risk")
+        errors.extend(grant_target_errors(label, scope, proposal, schema_files))
         if grant["use_number"] > grant["max_uses"]:
             errors.append(f"{label} standing grant is used beyond its max_uses")
         conflicts = separation_conflicts(grant["granted_by"]["identifier"], request, agents)
@@ -1415,7 +1437,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     errors.extend(policy_outcome_errors(request, approvals, dispatches))
     errors.extend(effect_errors(proposal, review_snapshots, request, approvals))
     errors.extend(precondition_errors(proposal, review_snapshots, dispatches))
-    errors.extend(standing_grant_errors(proposal, request, approvals))
+    errors.extend(standing_grant_errors(proposal, request, approvals, schema_files))
     errors.extend(grant_issuance_errors(proposal, approvals))
     errors.extend(relay_errors(proposal, request, approvals, events))
     errors.extend(lifecycle_notice_errors(envelope))
