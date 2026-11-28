@@ -2001,8 +2001,19 @@ RECORD_SCHEMAS = {
 }
 
 
+def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
+    """A standalone ReviewSnapshot proves the hashes of what it showed the approver."""
+    errors: list[str] = []
+    if snapshot["content_hash"] != digest(snapshot["content"]):
+        errors.append("review snapshot content_hash does not match its content")
+    if snapshot["payload_hash"] != digest(snapshot["content"]["arguments"]):
+        errors.append("review snapshot payload_hash does not match the arguments it shows")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
     "dispatch-record": execution_grant_errors,
     "approval-policy": policy_snapshot_errors,
@@ -2013,7 +2024,7 @@ RECORD_SELF_CHECKS = {
 }
 
 
-def record_errors(kind: str, record: Any) -> list[str]:
+def record_errors(kind: str, record: Any, *, self_check: bool = True) -> list[str]:
     """Structural validation of one standalone record, plus its own proof when present."""
     schemas, registry = schema_catalog()
     validator = validator_for(RECORD_SCHEMAS[kind], schemas, registry)
@@ -2021,7 +2032,7 @@ def record_errors(kind: str, record: Any) -> list[str]:
     for error in sorted(validator.iter_errors(record), key=lambda item: list(item.path)):
         location = "/".join(str(part) for part in error.path) or "<root>"
         errors.append(f"{location}: {error.message}")
-    if not errors and kind in RECORD_SELF_CHECKS:
+    if not errors and self_check and kind in RECORD_SELF_CHECKS:
         errors.extend(RECORD_SELF_CHECKS[kind](record))
     return errors
 
@@ -2237,9 +2248,9 @@ def validate_inputs(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
 
 def document_hashes(document: Any) -> dict[str, str]:
     """The hashes a gate stores for a ProposedAction or a ReviewSnapshot, after it passes its schema."""
-    if not record_errors("proposed-action", document):
+    if not record_errors("proposed-action", document, self_check=False):
         return {"kind": "proposed-action", "action_hash": digest(document), "payload_hash": digest(document["payload"])}
-    if not record_errors("review-snapshot", document):
+    if not record_errors("review-snapshot", document, self_check=False):
         return {
             "kind": "review-snapshot", "content_hash": digest(document["content"]),
             "payload_hash": digest(document["content"]["arguments"]),

@@ -31,6 +31,9 @@
   `payload_hash`) or a ReviewSnapshot (`content_hash`, `payload_hash`) as JSON, so a
   framework integration can check that it binds the same action the reference does.
   ([langchain-ai/langgraph#9676](https://github.com/langchain-ai/langgraph/issues/9676))
+- A standalone `review-snapshot` record proves its own hashes: `content_hash` must match
+  its content and `payload_hash` the arguments it shows the approver.
+  ([modelcontextprotocol/modelcontextprotocol#3589](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3589))
 
 ## 3.4.1
 

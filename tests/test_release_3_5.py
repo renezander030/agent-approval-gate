@@ -249,5 +249,23 @@ class HashCommandTests(unittest.TestCase):
         self.assertFalse(json.loads(out)["ok"])
 
 
+class StandaloneReviewSnapshotTests(unittest.TestCase):
+    """A ReviewSnapshot checked alone proves its own content and payload hashes."""
+
+    def setUp(self) -> None:
+        self.snapshot = load("examples/review-snapshot.json")
+
+    def test_reference_snapshot(self) -> None:
+        self.assertEqual(record_errors("review-snapshot", self.snapshot), [])
+
+    def test_content_hash_mismatch(self) -> None:
+        self.snapshot["content"]["risk"] = "low"
+        self.assertIn("review snapshot content_hash does not match its content", record_errors("review-snapshot", self.snapshot))
+
+    def test_payload_hash_mismatch(self) -> None:
+        self.snapshot["payload_hash"] = "sha256:" + "0" * 64
+        self.assertIn("review snapshot payload_hash does not match the arguments it shows", record_errors("review-snapshot", self.snapshot))
+
+
 if __name__ == "__main__":
     unittest.main()
