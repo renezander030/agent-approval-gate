@@ -399,12 +399,17 @@ def _array_index(token: str, length: int, *, add: bool = False) -> int:
     return index
 
 
-def _pointer_parent(document: Any, path: str) -> tuple[Any, str]:
+def pointer_tokens(path: str) -> list[str]:
+    """The unescaped reference tokens of an RFC 6901 JSON Pointer, or ValueError for a malformed one."""
     if not path.startswith("/"):
         raise ValueError(f"JSON Pointer must start with '/': {path}")
     if re.search(r"~(?![01])", path):
         raise ValueError("invalid JSON Pointer escape")
-    tokens = [token.replace("~1", "/").replace("~0", "~") for token in path[1:].split("/")]
+    return [token.replace("~1", "/").replace("~0", "~") for token in path[1:].split("/")]
+
+
+def _pointer_parent(document: Any, path: str) -> tuple[Any, str]:
+    tokens = pointer_tokens(path)
     current = document
     for token in tokens[:-1]:
         if isinstance(current, list):
@@ -878,14 +883,16 @@ def separation_conflicts(identifier: str, request: dict[str, Any], agents: set[s
 def pointer_number(document: Any, pointer: str) -> float | None:
     """The number a JSON Pointer names in a document, or None when it names anything else."""
     value = document
-    for token in pointer.split("/")[1:]:
-        token = token.replace("~1", "/").replace("~0", "~")
-        if isinstance(value, dict) and token in value:
-            value = value[token]
-        elif isinstance(value, list) and token.isdigit() and int(token) < len(value):
-            value = value[int(token)]
-        else:
-            return None
+    try:
+        for token in pointer_tokens(pointer):
+            if isinstance(value, dict) and token in value:
+                value = value[token]
+            elif isinstance(value, list):
+                value = value[_array_index(token, len(value))]
+            else:
+                return None
+    except ValueError:
+        return None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     return value
@@ -1197,6 +1204,30 @@ def lifecycle_notice_errors(envelope: dict[str, Any]) -> list[str]:
             errors.append(f"{label} cites a revision after the request left pending")
         if not set(notice.get("channels", [])) <= used_channels:
             errors.append(f"{label} names a channel the request did not use")
+    return errors
+
+
+def audit_event_hash(event: dict[str, Any]) -> str:
+    """The hash an audit event commits to: the digest of every field except event_hash itself."""
+    return digest({key: value for key, value in event.items() if key != "event_hash"})
+
+
+def audit_link_errors(
+    event: dict[str, Any], sequence: int, previous_hash: str | None, previous_recorded_at: datetime | None,
+) -> list[str]:
+    """One link of an audit hash chain: its place in the sequence, its hashes and its recording time."""
+    errors: list[str] = []
+    if event["sequence"] != sequence:
+        errors.append("audit sequence is not contiguous")
+    if event["previous_event_hash"] != previous_hash:
+        errors.append(f"audit event {event['event_id']} has a broken previous hash")
+    if event["event_hash"] != audit_event_hash(event):
+        errors.append(f"audit event {event['event_id']} hash mismatch")
+    recorded_at = parse_time(event["recorded_at"])
+    if recorded_at < parse_time(event["occurred_at"]):
+        errors.append(f"audit event {event['event_id']} was recorded before it occurred")
+    if previous_recorded_at and recorded_at < previous_recorded_at:
+        errors.append("audit event recording times are not monotonic")
     return errors
 
 
@@ -1779,26 +1810,13 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     stream_ids: set[str] = set()
     for expected_sequence, event in enumerate(events, start=1):
         stream_ids.add(event["stream_id"])
-        if event["sequence"] != expected_sequence:
-            errors.append("audit sequence is not contiguous")
-        if event["previous_event_hash"] != expected_previous:
-            errors.append(f"audit event {event['event_id']} has a broken previous hash")
-        unhashed = {key: value for key, value in event.items() if key != "event_hash"}
-        expected_event_hash = digest(unhashed)
-        if event["event_hash"] != expected_event_hash:
-            errors.append(f"audit event {event['event_id']} hash mismatch")
+        errors.extend(audit_link_errors(event, expected_sequence, expected_previous, previous_recorded_at))
         if event["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"audit event {event['event_id']} points at another proposal")
         if event["tenant"] != proposal["tenant"]:
             errors.append(f"audit event {event['event_id']} points at another tenant")
-        occurred_at = parse_time(event["occurred_at"])
-        recorded_at = parse_time(event["recorded_at"])
-        if recorded_at < occurred_at:
-            errors.append(f"audit event {event['event_id']} was recorded before it occurred")
-        if previous_recorded_at and recorded_at < previous_recorded_at:
-            errors.append("audit event recording times are not monotonic")
         expected_previous = event["event_hash"]
-        previous_recorded_at = recorded_at
+        previous_recorded_at = parse_time(event["recorded_at"])
     if len(stream_ids) != 1:
         errors.append("audit events span more than one stream")
 
@@ -2087,20 +2105,69 @@ def audit_export_errors(
         event_ids.add(event["event_id"])
         if event["stream_id"] != snapshot["stream_id"]:
             errors.append(f"audit event {event['event_id']} belongs to another stream")
-        if event["sequence"] != first["sequence"] + offset:
-            errors.append("audit sequence is not contiguous")
-        if event["previous_event_hash"] != expected_previous:
-            errors.append(f"audit event {event['event_id']} has a broken previous hash")
-        if event["event_hash"] != digest({key: value for key, value in event.items() if key != "event_hash"}):
-            errors.append(f"audit event {event['event_id']} hash mismatch")
-        recorded_at = parse_time(event["recorded_at"])
-        if recorded_at < parse_time(event["occurred_at"]):
-            errors.append(f"audit event {event['event_id']} was recorded before it occurred")
-        if previous_recorded_at and recorded_at < previous_recorded_at:
-            errors.append("audit event recording times are not monotonic")
+        errors.extend(audit_link_errors(event, first["sequence"] + offset, expected_previous, previous_recorded_at))
         expected_previous = event["event_hash"]
-        previous_recorded_at = recorded_at
+        previous_recorded_at = parse_time(event["recorded_at"])
     errors.extend(audit_snapshot_errors(events, snapshot))
+    return errors
+
+
+def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
+    """An auto approval never overrides a human rejection of the same action in another lifecycle."""
+    errors: list[str] = []
+    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
+    for index, envelope in enumerate(envelopes):
+        proposal = envelope["proposal"]
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
+                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
+    for index, envelope in enumerate(envelopes):
+        proposal = envelope["proposal"]
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] != "auto_approved":
+                continue
+            decided_at = parse_time(approval["decided_at"])
+            for source, rejected_at in rejections.get(action, []):
+                if source != index and rejected_at <= decided_at:
+                    errors.append(
+                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
+                    )
+    return errors
+
+
+def successor_errors(envelopes: list[dict[str, Any]]) -> list[str]:
+    """A superseded request names a successor for its own proposal and tenant, proposed after it."""
+    errors: list[str] = []
+    requests = {envelope["request"]["request_id"]: (index, envelope) for index, envelope in enumerate(envelopes)}
+    for index, envelope in enumerate(envelopes):
+        successor = envelope["request"].get("superseded_by")
+        if successor is None or successor["request_id"] not in requests:
+            continue
+        later, replacement = requests[successor["request_id"]]
+        prefix = f"envelopes {index} and {later}: request {envelope['request']['request_id']}"
+        if replacement["proposal"]["proposal_id"] != successor["proposal_id"] or replacement["proposal"]["tenant"] != envelope["proposal"]["tenant"]:
+            errors.append(f"{prefix} names a successor for another proposal or tenant")
+        elif parse_time(replacement["proposal"]["created_at"]) < parse_time(envelope["request"]["requested_at"]):
+            errors.append(f"{prefix} names a successor proposed before it")
+    return errors
+
+
+def grant_origin_errors(cited: list[tuple[int, dict[str, Any]]], approvals_by_id: dict[str, tuple[int, dict[str, Any]]]) -> list[str]:
+    """A standing grant that names its issuing approval carries exactly the terms that approval issued."""
+    errors: list[str] = []
+    for index, grant in cited:
+        origin = grant["origin"]
+        if origin["approval_id"] not in approvals_by_id:
+            continue
+        source, approval = approvals_by_id[origin["approval_id"]]
+        issued = approval.get("issued_grant")
+        prefix = f"envelopes {source} and {index}: standing grant {grant['grant_id']}"
+        if issued is None or issued["grant_id"] != grant["grant_id"] or approval["request_id"] != origin["request_id"]:
+            errors.append(f"{prefix} names approval {origin['approval_id']}, which did not issue it")
+        elif grant["granted_by"] != approval["decided_by"] or any(grant[key] != issued[key] for key in ("granted_at", "expires_at", "scope", "max_uses")):
+            errors.append(f"{prefix} changes the terms its approval issued")
     return errors
 
 
@@ -2114,7 +2181,6 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     cited: list[tuple[int, dict[str, Any]]] = []
     approvals_by_id: dict[str, tuple[int, dict[str, Any]]] = {}
     idempotency: dict[tuple[str, str], tuple[int, str]] = {}
-    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
     grant_values: dict[str, tuple[float, list[int]]] = {}
 
     def claim(kind: str, key: Any, index: int, message: str) -> None:
@@ -2157,44 +2223,9 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
         if key in idempotency and idempotency[key][1] != action_hash:
             errors.append(f"envelopes {idempotency[key][0]} and {index}: idempotency_key binds two different actions")
         idempotency.setdefault(key, (index, action_hash))
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
-        for approval in envelope["approvals"]:
-            if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
-                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
-    for index, envelope in enumerate(envelopes):
-        proposal = envelope["proposal"]
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
-        for approval in envelope["approvals"]:
-            if approval["decision"] != "auto_approved":
-                continue
-            decided_at = parse_time(approval["decided_at"])
-            for source, rejected_at in rejections.get(action, []):
-                if source != index and rejected_at <= decided_at:
-                    errors.append(
-                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
-                    )
-    requests = {envelope["request"]["request_id"]: (index, envelope) for index, envelope in enumerate(envelopes)}
-    for index, envelope in enumerate(envelopes):
-        successor = envelope["request"].get("superseded_by")
-        if successor is None or successor["request_id"] not in requests:
-            continue
-        later, replacement = requests[successor["request_id"]]
-        prefix = f"envelopes {index} and {later}: request {envelope['request']['request_id']}"
-        if replacement["proposal"]["proposal_id"] != successor["proposal_id"] or replacement["proposal"]["tenant"] != envelope["proposal"]["tenant"]:
-            errors.append(f"{prefix} names a successor for another proposal or tenant")
-        elif parse_time(replacement["proposal"]["created_at"]) < parse_time(envelope["request"]["requested_at"]):
-            errors.append(f"{prefix} names a successor proposed before it")
-    for index, grant in cited:
-        origin = grant["origin"]
-        if origin["approval_id"] not in approvals_by_id:
-            continue
-        source, approval = approvals_by_id[origin["approval_id"]]
-        issued = approval.get("issued_grant")
-        prefix = f"envelopes {source} and {index}: standing grant {grant['grant_id']}"
-        if issued is None or issued["grant_id"] != grant["grant_id"] or approval["request_id"] != origin["request_id"]:
-            errors.append(f"{prefix} names approval {origin['approval_id']}, which did not issue it")
-        elif grant["granted_by"] != approval["decided_by"] or any(grant[key] != issued[key] for key in ("granted_at", "expires_at", "scope", "max_uses")):
-            errors.append(f"{prefix} changes the terms its approval issued")
+    errors.extend(rejected_action_errors(envelopes))
+    errors.extend(successor_errors(envelopes))
+    errors.extend(grant_origin_errors(cited, approvals_by_id))
     return errors
 
 
@@ -2272,6 +2303,29 @@ def github_annotation(file: str | None, message: str, level: str = "error") -> s
     return f"::{level} {where}title={ANNOTATION_TITLE}::{_annotation_escape(message)}"
 
 
+def report_lines(
+    results: list[tuple[str, list[str]]], ok: bool, args: argparse.Namespace, user_mode: bool,
+) -> list[str]:
+    """What the CLI prints for a finished validation: one JSON object, text lines, or workflow commands."""
+    if args.json:
+        return [json.dumps({"ok": ok, "results": [{"input": name, "errors": errors} for name, errors in results]}, indent=2)]
+    github = args.format == "github"
+    lines: list[str] = []
+    for name, errors in results:
+        for error in errors:
+            if github:
+                lines.append(github_annotation(None if name.startswith("<") or name == "repository" else name, error))
+            else:
+                lines.append(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
+    if ok and not args.quiet:
+        summary = (
+            "All schemas, examples, negative vectors, and lifecycle invariants passed."
+            if not user_mode else f"All {len(results)} inputs passed."
+        )
+        lines.append(f"::notice title={ANNOTATION_TITLE}::{summary}" if github else summary)
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate this repository's contracts, or your own approval records against them.",
@@ -2314,22 +2368,8 @@ def main(argv: list[str] | None = None) -> int:
             print(github_annotation(None, message) if args.format == "github" else f"ERROR: {message}")
         return 2
     ok = not any(errors for _, errors in results)
-    if args.json:
-        print(json.dumps({"ok": ok, "results": [{"input": name, "errors": errors} for name, errors in results]}, indent=2))
-    else:
-        github = args.format == "github"
-        for name, errors in results:
-            for error in errors:
-                if github:
-                    print(github_annotation(None if name.startswith("<") or name == "repository" else name, error))
-                else:
-                    print(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
-        if ok and not args.quiet:
-            summary = (
-                "All schemas, examples, negative vectors, and lifecycle invariants passed."
-                if not user_mode else f"All {len(results)} inputs passed."
-            )
-            print(f"::notice title={ANNOTATION_TITLE}::{summary}" if github else summary)
+    for line in report_lines(results, ok, args, user_mode):
+        print(line)
     return 0 if ok else 1
 
 

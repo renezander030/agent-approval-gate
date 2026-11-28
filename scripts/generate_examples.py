@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integrations" / "permission_protocol"))
 import adapter as permission_protocol  # noqa: E402
 from validate_contracts import (  # noqa: E402
-    digest as digest_value, encode_base64url as base64url, execution_grant_manifest,
+    audit_event_hash, digest as digest_value, encode_base64url as base64url, execution_grant_manifest,
 )
 
 
@@ -47,7 +47,7 @@ def refresh_audit(envelope: dict[str, Any]) -> None:
     for index, event in enumerate(envelope["audit_events"], 1):
         event["sequence"] = index
         event["previous_event_hash"] = previous
-        event["event_hash"] = digest_value({k: v for k, v in event.items() if k != "event_hash"})
+        event["event_hash"] = audit_event_hash(event)
         previous = event["event_hash"]
     events = envelope["audit_events"]
     envelope["audit_snapshot"].update(

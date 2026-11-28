@@ -132,6 +132,22 @@ class TargetScopedGrantTests(unittest.TestCase):
         self.assertIn(f"approval {self.envelope['approvals'][0]['approval_id']} standing grant scopes subject, which is not a review target", errors)
 
 
+class PointerNumberTests(unittest.TestCase):
+    """A value ceiling reads its number through the same RFC 6901 pointer rules as patch review."""
+
+    def test_escaped_tokens_and_indexes(self) -> None:
+        from validate_contracts import pointer_number
+        document = {"a/b": {"m~n": [3, 7.5]}}
+        self.assertEqual(pointer_number(document, "/a~1b/m~0n/1"), 7.5)
+
+    def test_malformed_pointers_name_no_number(self) -> None:
+        from validate_contracts import pointer_number
+        document = {"items": [1, 2], "~2": 4}
+        for pointer in ("/items/01", "/items/-", "/items/2", "/~2", "items/0"):
+            with self.subTest(pointer=pointer):
+                self.assertIsNone(pointer_number(document, pointer))
+
+
 class GrantValueCeilingTests(unittest.TestCase):
     """A standing grant can cap a numeric argument per use and over all its uses."""
 
