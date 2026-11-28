@@ -2027,9 +2027,13 @@ def record_errors(kind: str, record: Any) -> list[str]:
 
 
 def audit_export_errors(
-    events: Any, snapshot: Any, anchor: str | None = None
+    events: Any, snapshot: Any, anchor: str | None = None, previous: Any = None
 ) -> list[str]:
-    """Verify an exported event range against its AuditSnapshot without the lifecycle records."""
+    """Verify an exported event range against its AuditSnapshot without the lifecycle records.
+
+    With the previous export's retained AuditSnapshot, the range must continue it exactly:
+    same stream, the next sequence number, and the previous snapshot's terminal hash.
+    """
     schemas, registry = schema_catalog()
     if not isinstance(events, list) or not events:
         return ["audit export must be a non-empty event array"]
@@ -2037,6 +2041,11 @@ def audit_export_errors(
         f"audit snapshot: {error.message}"
         for error in validator_for("schemas/audit-snapshot.schema.json", schemas, registry).iter_errors(snapshot)
     ]
+    if previous is not None:
+        errors.extend(
+            f"previous audit snapshot: {error.message}"
+            for error in validator_for("schemas/audit-snapshot.schema.json", schemas, registry).iter_errors(previous)
+        )
     event_validator = validator_for("schemas/audit-event.schema.json", schemas, registry)
     for index, event in enumerate(events):
         if list(event_validator.iter_errors(event)):
@@ -2051,6 +2060,13 @@ def audit_export_errors(
         errors.append("partial audit export does not name the preceding event hash")
     if anchor is not None and first["previous_event_hash"] != anchor:
         errors.append("audit export does not continue from the retained checkpoint")
+    if previous is not None:
+        if previous["stream_id"] != snapshot["stream_id"]:
+            errors.append("previous audit snapshot belongs to another stream")
+        if first["sequence"] != previous["last_sequence"] + 1:
+            errors.append("audit export does not start right after the previous snapshot")
+        if first["previous_event_hash"] != previous["root_event_hash"]:
+            errors.append("audit export does not continue from the previous snapshot's terminal hash")
     expected_previous = first["previous_event_hash"]
     previous_recorded_at: datetime | None = None
     event_ids: set[str] = set()
@@ -2209,8 +2225,13 @@ def validate_inputs(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
             raise ValueError("--audit-events and --audit-snapshot must be given together")
         results.append((
             args.audit_events,
-            audit_export_errors(read_json_input(args.audit_events), read_json_input(args.audit_snapshot), args.anchor),
+            audit_export_errors(
+                read_json_input(args.audit_events), read_json_input(args.audit_snapshot), args.anchor,
+                read_json_input(args.previous_snapshot) if args.previous_snapshot else None,
+            ),
         ))
+    elif args.previous_snapshot:
+        raise ValueError("--previous-snapshot needs --audit-events and --audit-snapshot")
     return results
 
 
@@ -2229,8 +2250,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audit-events", metavar="FILE", help="exported audit events (.json array or .jsonl)")
     parser.add_argument("--audit-snapshot", metavar="FILE", help="AuditSnapshot manifest for the exported events")
     parser.add_argument("--anchor", metavar="SHA256", help="retained hash of the event preceding a partial export")
+    parser.add_argument("--previous-snapshot", metavar="FILE",
+                        help="retained AuditSnapshot of the previous export, which this export must continue")
     args = parser.parse_args(argv)
-    user_mode = bool(args.envelope or args.record or args.audit_events or args.audit_snapshot)
+    user_mode = bool(args.envelope or args.record or args.audit_events or args.audit_snapshot or args.previous_snapshot)
     try:
         results = validate_inputs(args) if user_mode else [("repository", validate_repository())]
     except (OSError, ValueError, TypeError, KeyError, IndexError) as error:

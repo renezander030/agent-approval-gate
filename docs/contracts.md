@@ -561,6 +561,8 @@ python scripts/validate_contracts.py --envelope out/envelope.json \
   --schema-file schemas/crm.update_record.schema.json                     # trusted custom schema
 python scripts/validate_contracts.py --audit-events export.jsonl \
   --audit-snapshot snapshot.json [--anchor sha256:...]                     # offline audit export
+python scripts/validate_contracts.py --audit-events tail.jsonl \
+  --audit-snapshot tail-snapshot.json --previous-snapshot head-snapshot.json  # continues an export
 ```
 
 Inputs are parsed with duplicate-property and non-finite-number refusal. `--json`
@@ -570,7 +572,10 @@ contract refused an input, and `2` when an input could not be read or parsed.
 An audit export may be a contiguous range. A range that starts after sequence 1 must
 name the preceding event hash, and `--anchor` checks it against the hash you retained
 outside the event store. The snapshot's count, bounds, digest, and terminal hash must
-match the exported range exactly.
+match the exported range exactly. `--previous-snapshot` takes the AuditSnapshot you
+retained from the previous export: the new range must belong to the same stream, start
+at its `last_sequence + 1`, and chain from its `root_event_hash`, so a truncated or
+rewritten stretch between two exports fails.
 
 The repository's `action.yml` runs the same checks in GitHub Actions:
 

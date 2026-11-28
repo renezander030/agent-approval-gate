@@ -23,6 +23,10 @@
   JSON Pointer: `max_per_use` is checked on each lifecycle, `max_total` across every use
   in a set. An action without a number at the pointer is not covered.
   ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `--previous-snapshot FILE` (action input `previous-snapshot`): an audit export must
+  continue the retained previous AuditSnapshot, from the same stream, at the next
+  sequence and from its terminal hash, so successive exports prove the whole stream.
+  ([vercel/ai#24624](https://github.com/vercel/ai/issues/24624))
 
 ## 3.4.1
 

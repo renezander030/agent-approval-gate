@@ -178,5 +178,52 @@ class GrantValueCeilingTests(unittest.TestCase):
         self.assertFalse(any("value limit" in error for error in collection_errors([other, within])))
 
 
+class ContinuingAuditExportTests(unittest.TestCase):
+    """A second export must continue exactly where the retained previous snapshot ended."""
+
+    def setUp(self) -> None:
+        events = load("examples/audit-events.json")
+        self.head, self.tail = events[:4], events[4:]
+        base = load("examples/audit-snapshot.json")
+        self.previous = self.snapshot(base, self.head, "audit_snapshot_2026-04-28_head")
+        self.current = self.snapshot(base, self.tail, "audit_snapshot_2026-04-28_tail")
+
+    @staticmethod
+    def snapshot(base: dict, events: list, snapshot_id: str) -> dict:
+        snapshot = deepcopy(base)
+        snapshot.update(snapshot_id=snapshot_id, entry_count=len(events), first_sequence=events[0]["sequence"],
+                        last_sequence=events[-1]["sequence"], events_digest=digest(events),
+                        root_event_hash=events[-1]["event_hash"], captured_at=events[-1]["recorded_at"])
+        return snapshot
+
+    def test_export_continues_the_previous_snapshot(self) -> None:
+        self.assertEqual(audit_export_errors(self.tail, self.current, previous=self.previous), [])
+
+    def test_gap_after_the_previous_snapshot(self) -> None:
+        self.previous["last_sequence"] = 3
+        self.assertIn("audit export does not start right after the previous snapshot",
+                      audit_export_errors(self.tail, self.current, previous=self.previous))
+
+    def test_rewritten_history_before_the_export(self) -> None:
+        self.previous["root_event_hash"] = "sha256:" + "0" * 64
+        self.assertIn("audit export does not continue from the previous snapshot's terminal hash",
+                      audit_export_errors(self.tail, self.current, previous=self.previous))
+
+    def test_previous_snapshot_of_another_stream(self) -> None:
+        self.previous["stream_id"] = "stream_other"
+        self.assertIn("previous audit snapshot belongs to another stream",
+                      audit_export_errors(self.tail, self.current, previous=self.previous))
+
+    def test_cli_previous_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            events = write_json(folder, "tail.json", self.tail)
+            current = write_json(folder, "tail-snapshot.json", self.current)
+            self.previous["last_sequence"] = 3
+            previous = write_json(folder, "head-snapshot.json", self.previous)
+            code, out = run_cli("--audit-events", events, "--audit-snapshot", current, "--previous-snapshot", previous)
+        self.assertEqual(code, 1)
+        self.assertIn("does not start right after the previous snapshot", out)
+
+
 if __name__ == "__main__":
     unittest.main()
