@@ -103,6 +103,12 @@
           "description": "Every standing grant an auto approval cites must name the human approval that issued it.",
           "type": "boolean"
         },
+        "minimum_review_seconds": {
+          "description": "The least time an approval request gives its approver: expires_at minus requested_at must be at least this many seconds.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2592000
+        },
         "require_execution_grant": {
           "description": "Every provider invocation must carry an execution grant bound to its dispatch.",
           "type": "boolean"

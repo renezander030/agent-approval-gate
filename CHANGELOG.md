@@ -11,6 +11,10 @@
   effect hints. Hints from a `tool_server` or `agent` take their conservative values for
   `human_required_effects`, so an untrusted annotation can no longer waive a human.
   ([modelcontextprotocol/modelcontextprotocol#3492](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3492))
+- `requirements.minimum_review_seconds` in an approval policy: a request whose window
+  from `requested_at` to `expires_at` is shorter fails, in a full lifecycle and as a
+  standalone `approval-request` record.
+  ([humanitylabs-org/wizard-agent-service#597](https://github.com/humanitylabs-org/wizard-agent-service/issues/597))
 
 ## 3.4.1
 

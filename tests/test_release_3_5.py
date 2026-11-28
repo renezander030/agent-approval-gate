@@ -85,5 +85,28 @@ class UntrustedEffectHintTests(unittest.TestCase):
                       validate_envelope(envelope))
 
 
+class MinimumReviewWindowTests(unittest.TestCase):
+    """A policy can promise the approver a minimum time to answer."""
+
+    def setUp(self) -> None:
+        self.envelope = load("examples/approval-envelope.json")
+        self.requirements = self.envelope["request"]["policy"]["requirements"]
+
+    def test_window_long_enough(self) -> None:
+        self.requirements["minimum_review_seconds"] = 3600
+        self.assertEqual(validate_envelope(self.envelope), [])
+
+    def test_window_shorter_than_the_policy_promises(self) -> None:
+        self.requirements["minimum_review_seconds"] = 86400
+        self.assertIn("request gives the approver less than the policy's minimum review window",
+                      validate_envelope(self.envelope))
+
+    def test_standalone_request_is_checked_too(self) -> None:
+        request = load("examples/approval-request.json")
+        request["policy"]["requirements"]["minimum_review_seconds"] = 10 ** 6
+        self.assertIn("request gives the approver less than the policy's minimum review window",
+                      record_errors("approval-request", request))
+
+
 if __name__ == "__main__":
     unittest.main()

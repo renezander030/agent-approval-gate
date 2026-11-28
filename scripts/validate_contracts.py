@@ -1003,6 +1003,17 @@ def relay_errors(
     return errors
 
 
+def review_window_errors(request: dict[str, Any]) -> list[str]:
+    """A request leaves its approver at least the review time its policy promises."""
+    minimum = request["policy"]["requirements"].get("minimum_review_seconds")
+    if minimum is None:
+        return []
+    window = (parse_time(request["expires_at"]) - parse_time(request["requested_at"])).total_seconds()
+    if window < minimum:
+        return ["request gives the approver less than the policy's minimum review window"]
+    return []
+
+
 def policy_refusal_errors(request: dict[str, Any]) -> list[str]:
     """A policy refusal names the evaluation and the rules that actually denied, so it can be traced."""
     refusal = request.get("policy_refusal")
@@ -1216,6 +1227,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("request expiry cannot outlive proposal expiry")
     if parse_time(request["policy"]["evaluated_at"]) > requested_at:
         errors.append("policy evaluation occurred after the approval request")
+    errors.extend(review_window_errors(request))
 
     delegation_chain = proposal["delegation_chain"]
     delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
@@ -1949,7 +1961,9 @@ RECORD_SELF_CHECKS = {
     "approval-record": approval_signature_errors,
     "dispatch-record": execution_grant_errors,
     "approval-policy": policy_snapshot_errors,
-    "approval-request": lambda record: policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record),
+    "approval-request": lambda record: (
+        policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)
+    ),
     "approval-pending-notice": pending_notice_errors,
 }
 
