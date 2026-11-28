@@ -875,6 +875,22 @@ def separation_conflicts(identifier: str, request: dict[str, Any], agents: set[s
     return conflicts
 
 
+def pointer_number(document: Any, pointer: str) -> float | None:
+    """The number a JSON Pointer names in a document, or None when it names anything else."""
+    value = document
+    for token in pointer.split("/")[1:]:
+        token = token.replace("~1", "/").replace("~0", "~")
+        if isinstance(value, dict) and token in value:
+            value = value[token]
+        elif isinstance(value, list) and token.isdigit() and int(token) < len(value):
+            value = value[int(token)]
+        else:
+            return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
 def grant_target_errors(
     label: str, scope: dict[str, Any], proposal: dict[str, Any], schema_files: dict[str, Path] | None
 ) -> list[str]:
@@ -921,6 +937,13 @@ def standing_grant_errors(
         if RISK_ORDER[proposal["risk"]] > RISK_ORDER[scope["max_risk"]]:
             errors.append(f"{label} standing grant does not cover {proposal['risk']} risk")
         errors.extend(grant_target_errors(label, scope, proposal, schema_files))
+        limit = scope.get("value_limit")
+        if limit is not None:
+            value = pointer_number(proposal["payload"], limit["pointer"])
+            if value is None:
+                errors.append(f"{label} standing grant value {limit['pointer']} is not a number in the action")
+            elif value > limit["max_per_use"]:
+                errors.append(f"{label} exceeds its standing grant's per-use value limit")
         if grant["use_number"] > grant["max_uses"]:
             errors.append(f"{label} standing grant is used beyond its max_uses")
         conflicts = separation_conflicts(grant["granted_by"]["identifier"], request, agents)
@@ -2065,6 +2088,7 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     approvals_by_id: dict[str, tuple[int, dict[str, Any]]] = {}
     idempotency: dict[tuple[str, str], tuple[int, str]] = {}
     rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
+    grant_values: dict[str, tuple[float, list[int]]] = {}
 
     def claim(kind: str, key: Any, index: int, message: str) -> None:
         if key in seen[kind] and seen[kind][key] != index:
@@ -2089,6 +2113,14 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
             claim("grant_use", (grant["grant_id"], grant["use_number"]), index, f"use standing grant {grant['grant_id']} number {grant['use_number']} twice")
             if "origin" in grant:
                 cited.append((index, grant))
+            limit = grant["scope"].get("value_limit")
+            value = pointer_number(proposal["payload"], limit["pointer"]) if limit else None
+            if limit and "max_total" in limit and value is not None:
+                total, users = grant_values.get(grant["grant_id"], (0, []))
+                grant_values[grant["grant_id"]] = (total + value, users + [index])
+                if total + value > limit["max_total"] and total <= limit["max_total"]:
+                    listed = ", ".join(str(item) for item in users + [index])
+                    errors.append(f"envelopes {listed}: uses exceed the value limit of standing grant {grant['grant_id']}")
         for approval in envelope["approvals"]:
             approvals_by_id.setdefault(approval["approval_id"], (index, approval))
             if "issued_grant" in approval:

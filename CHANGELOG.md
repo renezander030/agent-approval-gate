@@ -19,6 +19,10 @@
   the recipients a reply may go to. An auto approval for any other target fails, and only
   members the action schema marks as review targets can be scoped.
   ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `scope.value_limit` on a standing grant caps one numeric payload member, named by a
+  JSON Pointer: `max_per_use` is checked on each lifecycle, `max_total` across every use
+  in a set. An action without a number at the pointer is not covered.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
 
 ## 3.4.1
 

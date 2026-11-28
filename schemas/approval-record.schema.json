@@ -97,6 +97,17 @@
                 "uniqueItems": true,
                 "items": {"type": "string", "minLength": 1, "maxLength": 1024}
               }
+            },
+            "value_limit": {
+              "description": "A ceiling on one numeric member of the action payload, named by a JSON Pointer: max_per_use for each action, max_total across every use of the grant. An action without a number at the pointer is not covered.",
+              "type": "object",
+              "required": ["pointer", "max_per_use"],
+              "additionalProperties": false,
+              "properties": {
+                "pointer": {"type": "string", "pattern": "^(/[^/]+)+$", "maxLength": 256},
+                "max_per_use": {"type": "number", "minimum": 0},
+                "max_total": {"type": "number", "minimum": 0}
+              }
             }
           }
         },

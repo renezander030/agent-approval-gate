@@ -132,5 +132,51 @@ class TargetScopedGrantTests(unittest.TestCase):
         self.assertIn(f"approval {self.envelope['approvals'][0]['approval_id']} standing grant scopes subject, which is not a review target", errors)
 
 
+class GrantValueCeilingTests(unittest.TestCase):
+    """A standing grant can cap a numeric argument per use and over all its uses."""
+
+    def setUp(self) -> None:
+        base = load("examples/standing-grant-envelope.json")
+        payload = {"service": "billing", "operation": "refunds.create", "method": "POST", "body": {"amount_minor": 4500, "currency": "EUR"}}
+        self.envelope = rebind_action(base, "api.call", payload)
+        self.approval = self.envelope["approvals"][0]
+        self.approval["standing_grant"]["scope"]["action_types"] = ["api.call"]
+        # In force for both lifecycles of the two-use set below.
+        self.approval["standing_grant"]["granted_at"] = "2026-04-26T16:02:00Z"
+
+    def limited(self, envelope: dict, **limit: int) -> dict:
+        approval = envelope["approvals"][0]
+        approval["standing_grant"]["scope"]["value_limit"] = {"pointer": "/body/amount_minor", **limit}
+        return rebind_approval(envelope)
+
+    def test_use_inside_the_ceiling(self) -> None:
+        self.assertEqual(validate_envelope(self.limited(self.envelope, max_per_use=5000, max_total=20000)), [])
+
+    def test_use_above_the_per_use_ceiling(self) -> None:
+        errors = validate_envelope(self.limited(self.envelope, max_per_use=1000, max_total=20000))
+        self.assertIn(f"approval {self.approval['approval_id']} exceeds its standing grant's per-use value limit", errors)
+
+    def test_missing_value_fails_closed(self) -> None:
+        envelope = self.limited(self.envelope, max_per_use=5000, max_total=20000)
+        envelope["approvals"][0]["standing_grant"]["scope"]["value_limit"]["pointer"] = "/body/missing"
+        rebind_approval(envelope)
+        self.assertIn(f"approval {self.approval['approval_id']} standing grant value /body/missing is not a number in the action",
+                      validate_envelope(envelope))
+
+    def test_total_over_all_uses(self) -> None:
+        first = self.limited(deepcopy(self.envelope), max_per_use=5000, max_total=8000)
+        second = earlier_lifecycle(first)
+        second["approvals"][0]["standing_grant"]["use_number"] = 13
+        rebind_approval(second)
+        self.assertEqual(validate_envelope(second), [])
+        errors = collection_errors([second, first])
+        self.assertTrue(any("exceed the value limit of standing grant" in error for error in errors), errors)
+        within = self.limited(deepcopy(self.envelope), max_per_use=5000, max_total=9000)
+        other = earlier_lifecycle(within)
+        other["approvals"][0]["standing_grant"]["use_number"] = 13
+        rebind_approval(other)
+        self.assertFalse(any("value limit" in error for error in collection_errors([other, within])))
+
+
 if __name__ == "__main__":
     unittest.main()
