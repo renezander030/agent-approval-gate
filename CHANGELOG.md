@@ -2,6 +2,9 @@
 
 ## 3.5.0
 
+A human rejection that stays final, grants scoped to targets and values, and checks a CI
+or an integration can run on their own.
+
 ### Added
 
 - A human rejection is final: across a set of lifecycles, an auto approval of the
