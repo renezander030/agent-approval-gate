@@ -2013,7 +2013,7 @@ def audit_export_errors(
 
 
 def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
-    """Rules across every lifecycle a deployment admitted: unique identities, standing grant uses, terms and origins, idempotency, and successors."""
+    """Rules across every lifecycle a deployment admitted: unique identities, standing grant uses, terms and origins, idempotency, successors, and final human rejections."""
     errors: list[str] = []
     seen: dict[str, dict[Any, int]] = {
         "proposal_id": {}, "request_id": {}, "call": {}, "dispatch_id": {}, "audit_stream": {}, "grant_use": {}, "grant_issue": {},
@@ -2022,6 +2022,7 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     cited: list[tuple[int, dict[str, Any]]] = []
     approvals_by_id: dict[str, tuple[int, dict[str, Any]]] = {}
     idempotency: dict[tuple[str, str], tuple[int, str]] = {}
+    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
 
     def claim(kind: str, key: Any, index: int, message: str) -> None:
         if key in seen[kind] and seen[kind][key] != index:
@@ -2055,6 +2056,22 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
         if key in idempotency and idempotency[key][1] != action_hash:
             errors.append(f"envelopes {idempotency[key][0]} and {index}: idempotency_key binds two different actions")
         idempotency.setdefault(key, (index, action_hash))
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
+                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
+    for index, envelope in enumerate(envelopes):
+        proposal = envelope["proposal"]
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] != "auto_approved":
+                continue
+            decided_at = parse_time(approval["decided_at"])
+            for source, rejected_at in rejections.get(action, []):
+                if source != index and rejected_at <= decided_at:
+                    errors.append(
+                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
+                    )
     requests = {envelope["request"]["request_id"]: (index, envelope) for index, envelope in enumerate(envelopes)}
     for index, envelope in enumerate(envelopes):
         successor = envelope["request"].get("superseded_by")

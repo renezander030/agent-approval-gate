@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.5.0
+
+### Added
+
+- A human rejection is final: across a set of lifecycles, an auto approval of the
+  same tenant, action type and payload a human rejected earlier fails the set check.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+
 ## 3.4.1
 
 ### Fixed
