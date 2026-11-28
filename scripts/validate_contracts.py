@@ -2258,12 +2258,28 @@ def document_hashes(document: Any) -> dict[str, str]:
     raise ValueError("--hash takes a valid proposed-action or review-snapshot")
 
 
+ANNOTATION_TITLE = "agent-approval-gate"
+
+
+def _annotation_escape(value: str, *, prop: bool = False) -> str:
+    value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return value.replace(":", "%3A").replace(",", "%2C") if prop else value
+
+
+def github_annotation(file: str | None, message: str, level: str = "error") -> str:
+    """One GitHub Actions workflow command, escaped as the runner expects."""
+    where = f"file={_annotation_escape(file, prop=True)}," if file else ""
+    return f"::{level} {where}title={ANNOTATION_TITLE}::{_annotation_escape(message)}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate this repository's contracts, or your own approval records against them.",
     )
     parser.add_argument("--quiet", action="store_true", help="print nothing on success")
     parser.add_argument("--json", action="store_true", help="print one JSON result object")
+    parser.add_argument("--format", choices=["text", "github"], default="text",
+                        help="github prints each failure as a GitHub Actions error annotation on its file")
     parser.add_argument("--envelope", action="append", default=[], metavar="FILE",
                         help="complete approval envelope; repeat to also check identities across envelopes")
     parser.add_argument("--record", action="append", nargs=2, default=[], metavar=("KIND", "FILE"),
@@ -2292,20 +2308,28 @@ def main(argv: list[str] | None = None) -> int:
         # Only file and parse failures in your own inputs are specific enough to echo back.
         readable = user_mode and isinstance(error, (OSError, ValueError))
         message = str(error) if readable else "contract input could not be validated"
-        print(json.dumps({"ok": False, "error": message}) if args.json else f"ERROR: {message}")
+        if args.json:
+            print(json.dumps({"ok": False, "error": message}))
+        else:
+            print(github_annotation(None, message) if args.format == "github" else f"ERROR: {message}")
         return 2
     ok = not any(errors for _, errors in results)
     if args.json:
         print(json.dumps({"ok": ok, "results": [{"input": name, "errors": errors} for name, errors in results]}, indent=2))
     else:
+        github = args.format == "github"
         for name, errors in results:
             for error in errors:
-                print(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
+                if github:
+                    print(github_annotation(None if name.startswith("<") or name == "repository" else name, error))
+                else:
+                    print(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
         if ok and not args.quiet:
-            print(
+            summary = (
                 "All schemas, examples, negative vectors, and lifecycle invariants passed."
                 if not user_mode else f"All {len(results)} inputs passed."
             )
+            print(f"::notice title={ANNOTATION_TITLE}::{summary}" if github else summary)
     return 0 if ok else 1
 
 

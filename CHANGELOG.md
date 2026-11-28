@@ -34,6 +34,10 @@
 - A standalone `review-snapshot` record proves its own hashes: `content_hash` must match
   its content and `payload_hash` the arguments it shows the approver.
   ([modelcontextprotocol/modelcontextprotocol#3589](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3589))
+- `--format github` prints each failure as a GitHub Actions `::error` annotation on its
+  input file and success as a `::notice`. The composite action uses it, so contract
+  failures show on the pull request.
+  ([TanbirRamim/skill-trigger-bench#3](https://github.com/TanbirRamim/skill-trigger-bench/issues/3))
 
 ## 3.4.1
 

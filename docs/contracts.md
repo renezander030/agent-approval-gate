@@ -582,7 +582,9 @@ retained from the previous export: the new range must belong to the same stream,
 at its `last_sequence + 1`, and chain from its `root_event_hash`, so a truncated or
 rewritten stretch between two exports fails.
 
-The repository's `action.yml` runs the same checks in GitHub Actions:
+`--format github` prints each failure as a GitHub Actions `::error` annotation on the
+input file, so failures show on the pull request. The repository's `action.yml` runs
+the same checks in GitHub Actions with that format:
 
 ```yaml
 - uses: renezander030/agent-approval-gate@v3.4.1

@@ -63,4 +63,4 @@ runs:
           echo "::error::Give at least one of envelopes, records, or audit-events with audit-snapshot."
           exit 2
         fi
-        python "$GITHUB_ACTION_PATH/scripts/validate_contracts.py" "${args[@]}"
+        python "$GITHUB_ACTION_PATH/scripts/validate_contracts.py" --format github "${args[@]}"

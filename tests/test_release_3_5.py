@@ -267,5 +267,30 @@ class StandaloneReviewSnapshotTests(unittest.TestCase):
         self.assertIn("review snapshot payload_hash does not match the arguments it shows", record_errors("review-snapshot", self.snapshot))
 
 
+class GithubAnnotationTests(unittest.TestCase):
+    """--format github turns each failure into a workflow annotation on its file."""
+
+    def test_failures_become_error_annotations(self) -> None:
+        snapshot = load("examples/review-snapshot.json")
+        snapshot["payload_hash"] = "sha256:" + "0" * 64
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_json(folder, "snapshot.json", snapshot)
+            code, out = run_cli("--format", "github", "--record", "review-snapshot", path)
+        self.assertEqual(code, 1)
+        self.assertIn(f"::error file={path},title=agent-approval-gate::review snapshot payload_hash does not match", out)
+
+    def test_annotation_text_is_escaped(self) -> None:
+        from validate_contracts import github_annotation
+        self.assertEqual(github_annotation("a,b.json", "50%\nnext"), "::error file=a%2Cb.json,title=agent-approval-gate::50%25%0Anext")
+
+    def test_success_is_a_notice(self) -> None:
+        code, out = run_cli("--format", "github", "--record", "review-snapshot", str(ROOT / "examples/review-snapshot.json"))
+        self.assertEqual(code, 0)
+        self.assertIn("::notice title=agent-approval-gate::All 1 inputs passed.", out)
+
+    def test_action_uses_annotations(self) -> None:
+        self.assertIn("--format github", (ROOT / "action.yml").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
