@@ -277,6 +277,11 @@
         "required": ["read_only", "destructive"]
       }
     },
+    "effects_source": {
+      "description": "Who declared the effect hints: gate when the gate verified them itself, tool_server or agent when they come from an untrusted party. Untrusted hints can make the gate stricter but never relax a human requirement.",
+      "type": "string",
+      "enum": ["gate", "tool_server", "agent"]
+    },
     "target_precondition": {
       "description": "The state of the target the approver saw, checked by the dispatcher immediately before invocation, as HTTP If-Match does.",
       "type": "object",

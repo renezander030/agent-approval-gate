@@ -58,5 +58,32 @@ class HumanRejectionIsFinalTests(unittest.TestCase):
         self.assertFalse(any("a human rejected" in error for error in errors), errors)
 
 
+class UntrustedEffectHintTests(unittest.TestCase):
+    """Effect hints a tool server declared can tighten the gate but never relax it."""
+
+    def setUp(self) -> None:
+        self.envelope = load("examples/standing-grant-envelope.json")
+
+    def declared_by(self, source: str) -> dict:
+        envelope = deepcopy(self.envelope)
+        envelope["proposal"]["effects_source"] = source
+        for snapshot in envelope["review_snapshots"]:
+            snapshot["content"]["effects_source"] = source
+        return rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+
+    def test_gate_verified_hints_keep_their_auto_approval(self) -> None:
+        self.assertEqual(validate_envelope(self.declared_by("gate")), [])
+
+    def test_tool_server_hints_cannot_waive_a_human(self) -> None:
+        self.assertIn("effects destructive cannot be auto approved", validate_envelope(self.declared_by("tool_server")))
+
+    def test_review_shows_who_declared_the_hints(self) -> None:
+        envelope = self.declared_by("gate")
+        envelope["review_snapshots"][0]["content"].pop("effects_source")
+        envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+        self.assertIn("review snapshot " + envelope["review_snapshots"][0]["snapshot_id"] + " changes the effect hints",
+                      validate_envelope(envelope))
+
+
 if __name__ == "__main__":
     unittest.main()

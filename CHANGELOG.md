@@ -7,6 +7,10 @@
 - A human rejection is final: across a set of lifecycles, an auto approval of the
   same tenant, action type and payload a human rejected earlier fails the set check.
   ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `effects_source` on a proposed action and its review snapshot names who declared the
+  effect hints. Hints from a `tool_server` or `agent` take their conservative values for
+  `human_required_effects`, so an untrusted annotation can no longer waive a human.
+  ([modelcontextprotocol/modelcontextprotocol#3492](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3492))
 
 ## 3.4.1
 

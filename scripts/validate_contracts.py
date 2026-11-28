@@ -804,13 +804,19 @@ def effect_errors(
     proposal: dict[str, Any], review_snapshots: list[dict[str, Any]],
     request: dict[str, Any], approvals: list[dict[str, Any]],
 ) -> list[str]:
-    """Effect hints are shown to the approver as proposed, and chosen effects need a human."""
+    """Effect hints are shown to the approver as proposed, and chosen effects need a human.
+
+    Hints an untrusted tool server or agent declared never relax a human requirement:
+    each one takes its conservative value when deciding whether a human is required.
+    """
     errors: list[str] = []
     declared = proposal.get("effects")
+    source = proposal.get("effects_source")
     for snapshot in review_snapshots:
-        if snapshot["content"].get("effects") != declared:
+        if snapshot["content"].get("effects") != declared or snapshot["content"].get("effects_source") != source:
             errors.append(f"review snapshot {snapshot['snapshot_id']} changes the effect hints")
-    hints = {**EFFECT_DEFAULTS, **(declared or {})}
+    trusted = declared if source in (None, "gate") else None
+    hints = {**EFFECT_DEFAULTS, **(trusted or {})}
     required = request["policy"]["requirements"].get("human_required_effects", [])
     fired = [name for name in required if hints[EFFECT_TRIGGERS[name][0]] == EFFECT_TRIGGERS[name][1]]
     if fired:
