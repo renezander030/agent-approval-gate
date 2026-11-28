@@ -2235,6 +2235,18 @@ def validate_inputs(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
     return results
 
 
+def document_hashes(document: Any) -> dict[str, str]:
+    """The hashes a gate stores for a ProposedAction or a ReviewSnapshot, after it passes its schema."""
+    if not record_errors("proposed-action", document):
+        return {"kind": "proposed-action", "action_hash": digest(document), "payload_hash": digest(document["payload"])}
+    if not record_errors("review-snapshot", document):
+        return {
+            "kind": "review-snapshot", "content_hash": digest(document["content"]),
+            "payload_hash": digest(document["content"]["arguments"]),
+        }
+    raise ValueError("--hash takes a valid proposed-action or review-snapshot")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Validate this repository's contracts, or your own approval records against them.",
@@ -2252,7 +2264,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--anchor", metavar="SHA256", help="retained hash of the event preceding a partial export")
     parser.add_argument("--previous-snapshot", metavar="FILE",
                         help="retained AuditSnapshot of the previous export, which this export must continue")
+    parser.add_argument("--hash", metavar="FILE",
+                        help="print the action, payload, or review content hashes of a proposed-action or review-snapshot")
     args = parser.parse_args(argv)
+    if args.hash:
+        try:
+            print(json.dumps(document_hashes(read_json_input(args.hash)), indent=2))
+        except (OSError, ValueError) as error:
+            print(json.dumps({"ok": False, "error": str(error)}))
+            return 2
+        return 0
     user_mode = bool(args.envelope or args.record or args.audit_events or args.audit_snapshot or args.previous_snapshot)
     try:
         results = validate_inputs(args) if user_mode else [("repository", validate_repository())]

@@ -225,5 +225,29 @@ class ContinuingAuditExportTests(unittest.TestCase):
         self.assertIn("does not start right after the previous snapshot", out)
 
 
+class HashCommandTests(unittest.TestCase):
+    """The CLI prints the hashes a gate stores, so an integration can compare its own."""
+
+    def test_proposed_action_hashes(self) -> None:
+        request = load("examples/approval-request.json")
+        code, out = run_cli("--hash", str(ROOT / "examples/email-reply-approval.json"))
+        self.assertEqual(code, 0)
+        result = json.loads(out)
+        self.assertEqual(result["action_hash"], request["action_hash"])
+        self.assertEqual(result["payload_hash"], digest(load("examples/email-reply-approval.json")["payload"]))
+
+    def test_review_snapshot_content_hash(self) -> None:
+        snapshot = load("examples/review-snapshot.json")
+        code, out = run_cli("--hash", str(ROOT / "examples/review-snapshot.json"))
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["content_hash"], snapshot["content_hash"])
+
+    def test_unknown_document(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            code, out = run_cli("--json", "--hash", write_json(folder, "other.json", {"hello": "world"}))
+        self.assertEqual(code, 2)
+        self.assertFalse(json.loads(out)["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()

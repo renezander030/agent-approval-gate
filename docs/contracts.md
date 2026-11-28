@@ -563,10 +563,13 @@ python scripts/validate_contracts.py --audit-events export.jsonl \
   --audit-snapshot snapshot.json [--anchor sha256:...]                     # offline audit export
 python scripts/validate_contracts.py --audit-events tail.jsonl \
   --audit-snapshot tail-snapshot.json --previous-snapshot head-snapshot.json  # continues an export
+python scripts/validate_contracts.py --hash out/proposal.json             # prints its hashes
 ```
 
 Inputs are parsed with duplicate-property and non-finite-number refusal. `--json`
-prints one result object. Exit status is `0` when every input passed, `1` when a
+prints one result object. `--hash` prints the `action_hash` and `payload_hash` of a
+ProposedAction, or the `content_hash` and `payload_hash` of a ReviewSnapshot, as JSON, so
+an integration can compare the hashes it stores with the reference. Exit status is `0` when every input passed, `1` when a
 contract refused an input, and `2` when an input could not be read or parsed.
 
 An audit export may be a contiguous range. A range that starts after sequence 1 must

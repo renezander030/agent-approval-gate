@@ -27,6 +27,10 @@
   continue the retained previous AuditSnapshot, from the same stream, at the next
   sequence and from its terminal hash, so successive exports prove the whole stream.
   ([vercel/ai#24624](https://github.com/vercel/ai/issues/24624))
+- `--hash FILE` prints the canonical hashes of a ProposedAction (`action_hash`,
+  `payload_hash`) or a ReviewSnapshot (`content_hash`, `payload_hash`) as JSON, so a
+  framework integration can check that it binds the same action the reference does.
+  ([langchain-ai/langgraph#9676](https://github.com/langchain-ai/langgraph/issues/9676))
 
 ## 3.4.1
 
