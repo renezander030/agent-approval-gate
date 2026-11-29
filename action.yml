@@ -28,6 +28,10 @@ inputs:
     description: Retained hash of the event preceding a partial audit export.
     required: false
     default: ""
+  previous-snapshot:
+    description: Retained AuditSnapshot of the previous export, which this audit export must continue.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -44,6 +48,7 @@ runs:
         INPUT_AUDIT_EVENTS: ${{ inputs.audit-events }}
         INPUT_AUDIT_SNAPSHOT: ${{ inputs.audit-snapshot }}
         INPUT_ANCHOR: ${{ inputs.anchor }}
+        INPUT_PREVIOUS_SNAPSHOT: ${{ inputs.previous-snapshot }}
       run: |
         set -euo pipefail
         args=()
@@ -53,8 +58,9 @@ runs:
         [ -n "$INPUT_AUDIT_EVENTS" ] && args+=(--audit-events "$INPUT_AUDIT_EVENTS")
         [ -n "$INPUT_AUDIT_SNAPSHOT" ] && args+=(--audit-snapshot "$INPUT_AUDIT_SNAPSHOT")
         [ -n "$INPUT_ANCHOR" ] && args+=(--anchor "$INPUT_ANCHOR")
+        [ -n "$INPUT_PREVIOUS_SNAPSHOT" ] && args+=(--previous-snapshot "$INPUT_PREVIOUS_SNAPSHOT")
         if [ ${#args[@]} -eq 0 ]; then
           echo "::error::Give at least one of envelopes, records, or audit-events with audit-snapshot."
           exit 2
         fi
-        python "$GITHUB_ACTION_PATH/scripts/validate_contracts.py" "${args[@]}"
+        python "$GITHUB_ACTION_PATH/scripts/validate_contracts.py" --format github "${args[@]}"

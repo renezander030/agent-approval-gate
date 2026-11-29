@@ -1,5 +1,47 @@
 # Changelog
 
+## 3.5.0
+
+A human rejection that stays final, grants scoped to targets and values, and checks a CI
+or an integration can run on their own.
+
+### Added
+
+- A human rejection is final: across a set of lifecycles, an auto approval of the
+  same tenant, action type and payload a human rejected earlier fails the set check.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `effects_source` on a proposed action and its review snapshot names who declared the
+  effect hints. Hints from a `tool_server` or `agent` take their conservative values for
+  `human_required_effects`, so an untrusted annotation can no longer waive a human.
+  ([modelcontextprotocol/modelcontextprotocol#3492](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3492))
+- `requirements.minimum_review_seconds` in an approval policy: a request whose window
+  from `requested_at` to `expires_at` is shorter fails, in a full lifecycle and as a
+  standalone `approval-request` record.
+  ([humanitylabs-org/wizard-agent-service#597](https://github.com/humanitylabs-org/wizard-agent-service/issues/597))
+- `scope.targets` on a standing grant limits it to named review target values, such as
+  the recipients a reply may go to. An auto approval for any other target fails, and only
+  members the action schema marks as review targets can be scoped.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `scope.value_limit` on a standing grant caps one numeric payload member, named by a
+  JSON Pointer: `max_per_use` is checked on each lifecycle, `max_total` across every use
+  in a set. An action without a number at the pointer is not covered.
+  ([openai/openai-agents-python#6072](https://github.com/openai/openai-agents-python/issues/6072))
+- `--previous-snapshot FILE` (action input `previous-snapshot`): an audit export must
+  continue the retained previous AuditSnapshot, from the same stream, at the next
+  sequence and from its terminal hash, so successive exports prove the whole stream.
+  ([vercel/ai#24624](https://github.com/vercel/ai/issues/24624))
+- `--hash FILE` prints the canonical hashes of a ProposedAction (`action_hash`,
+  `payload_hash`) or a ReviewSnapshot (`content_hash`, `payload_hash`) as JSON, so a
+  framework integration can check that it binds the same action the reference does.
+  ([langchain-ai/langgraph#9676](https://github.com/langchain-ai/langgraph/issues/9676))
+- A standalone `review-snapshot` record proves its own hashes: `content_hash` must match
+  its content and `payload_hash` the arguments it shows the approver.
+  ([modelcontextprotocol/modelcontextprotocol#3589](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3589))
+- `--format github` prints each failure as a GitHub Actions `::error` annotation on its
+  input file and success as a `::notice`. The composite action uses it, so contract
+  failures show on the pull request.
+  ([TanbirRamim/skill-trigger-bench#3](https://github.com/TanbirRamim/skill-trigger-bench/issues/3))
+
 ## 3.4.1
 
 ### Fixed

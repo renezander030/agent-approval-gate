@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.4.1/schemas/proposed-action.schema.json",
+  "$id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.5.0/schemas/proposed-action.schema.json",
   "title": "ProposedAction",
   "description": "An immutable, serializable action draft. The RFC 8785 SHA-256 digest of this complete document is the action_hash carried through approval and dispatch.",
   "type": "object",
@@ -74,6 +74,7 @@
     "risk": {"type": "string", "enum": ["low", "medium", "high"]},
     "idempotency_key": {"$ref": "common.schema.json#/$defs/identifier"},
     "effects": {"$ref": "common.schema.json#/$defs/effect_hints"},
+    "effects_source": {"$ref": "common.schema.json#/$defs/effects_source"},
     "target_precondition": {"$ref": "common.schema.json#/$defs/target_precondition"},
     "review_evidence": {
       "type": "array",

@@ -2,8 +2,8 @@
 
 ## Versioning
 
-The release version and every schema's `schema_version` are `3.4.1`. Schema `$id`
-values resolve through the immutable `v3.4.1` tag. A consumer may cache schemas by
+The release version and every schema's `schema_version` are `3.5.0`. Schema `$id`
+values resolve through the immutable `v3.5.0` tag. A consumer may cache schemas by
 `$id`; it must not replace a cached release schema with content from `main`.
 
 - Patch releases may clarify descriptions and add compatible examples or tests.
@@ -561,21 +561,33 @@ python scripts/validate_contracts.py --envelope out/envelope.json \
   --schema-file schemas/crm.update_record.schema.json                     # trusted custom schema
 python scripts/validate_contracts.py --audit-events export.jsonl \
   --audit-snapshot snapshot.json [--anchor sha256:...]                     # offline audit export
+python scripts/validate_contracts.py --audit-events tail.jsonl \
+  --audit-snapshot tail-snapshot.json --previous-snapshot head-snapshot.json  # continues an export
+python scripts/validate_contracts.py --hash out/proposal.json             # prints its hashes
 ```
 
 Inputs are parsed with duplicate-property and non-finite-number refusal. `--json`
-prints one result object. Exit status is `0` when every input passed, `1` when a
+prints one result object. `--hash` prints the `action_hash` and `payload_hash` of a
+ProposedAction, or the `content_hash` and `payload_hash` of a ReviewSnapshot, as JSON, so
+an integration can compare the hashes it stores with the reference. A standalone
+`review-snapshot` record must match its own `content_hash` and the `payload_hash` of
+the arguments it shows. Exit status is `0` when every input passed, `1` when a
 contract refused an input, and `2` when an input could not be read or parsed.
 
 An audit export may be a contiguous range. A range that starts after sequence 1 must
 name the preceding event hash, and `--anchor` checks it against the hash you retained
 outside the event store. The snapshot's count, bounds, digest, and terminal hash must
-match the exported range exactly.
+match the exported range exactly. `--previous-snapshot` takes the AuditSnapshot you
+retained from the previous export: the new range must belong to the same stream, start
+at its `last_sequence + 1`, and chain from its `root_event_hash`, so a truncated or
+rewritten stretch between two exports fails.
 
-The repository's `action.yml` runs the same checks in GitHub Actions:
+`--format github` prints each failure as a GitHub Actions `::error` annotation on the
+input file, so failures show on the pull request. The repository's `action.yml` runs
+the same checks in GitHub Actions with that format:
 
 ```yaml
-- uses: renezander030/agent-approval-gate@v3.4.1
+- uses: renezander030/agent-approval-gate@v3.5.0
   with:
     envelopes: |
       out/envelope.json

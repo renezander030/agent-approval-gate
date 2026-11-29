@@ -399,12 +399,17 @@ def _array_index(token: str, length: int, *, add: bool = False) -> int:
     return index
 
 
-def _pointer_parent(document: Any, path: str) -> tuple[Any, str]:
+def pointer_tokens(path: str) -> list[str]:
+    """The unescaped reference tokens of an RFC 6901 JSON Pointer, or ValueError for a malformed one."""
     if not path.startswith("/"):
         raise ValueError(f"JSON Pointer must start with '/': {path}")
     if re.search(r"~(?![01])", path):
         raise ValueError("invalid JSON Pointer escape")
-    tokens = [token.replace("~1", "/").replace("~0", "~") for token in path[1:].split("/")]
+    return [token.replace("~1", "/").replace("~0", "~") for token in path[1:].split("/")]
+
+
+def _pointer_parent(document: Any, path: str) -> tuple[Any, str]:
+    tokens = pointer_tokens(path)
     current = document
     for token in tokens[:-1]:
         if isinstance(current, list):
@@ -804,13 +809,19 @@ def effect_errors(
     proposal: dict[str, Any], review_snapshots: list[dict[str, Any]],
     request: dict[str, Any], approvals: list[dict[str, Any]],
 ) -> list[str]:
-    """Effect hints are shown to the approver as proposed, and chosen effects need a human."""
+    """Effect hints are shown to the approver as proposed, and chosen effects need a human.
+
+    Hints an untrusted tool server or agent declared never relax a human requirement:
+    each one takes its conservative value when deciding whether a human is required.
+    """
     errors: list[str] = []
     declared = proposal.get("effects")
+    source = proposal.get("effects_source")
     for snapshot in review_snapshots:
-        if snapshot["content"].get("effects") != declared:
+        if snapshot["content"].get("effects") != declared or snapshot["content"].get("effects_source") != source:
             errors.append(f"review snapshot {snapshot['snapshot_id']} changes the effect hints")
-    hints = {**EFFECT_DEFAULTS, **(declared or {})}
+    trusted = declared if source in (None, "gate") else None
+    hints = {**EFFECT_DEFAULTS, **(trusted or {})}
     required = request["policy"]["requirements"].get("human_required_effects", [])
     fired = [name for name in required if hints[EFFECT_TRIGGERS[name][0]] == EFFECT_TRIGGERS[name][1]]
     if fired:
@@ -869,8 +880,47 @@ def separation_conflicts(identifier: str, request: dict[str, Any], agents: set[s
     return conflicts
 
 
+def pointer_number(document: Any, pointer: str) -> float | None:
+    """The number a JSON Pointer names in a document, or None when it names anything else."""
+    value = document
+    try:
+        for token in pointer_tokens(pointer):
+            if isinstance(value, dict) and token in value:
+                value = value[token]
+            elif isinstance(value, list):
+                value = value[_array_index(token, len(value))]
+            else:
+                return None
+    except ValueError:
+        return None
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value
+
+
+def grant_target_errors(
+    label: str, scope: dict[str, Any], proposal: dict[str, Any], schema_files: dict[str, Path] | None
+) -> list[str]:
+    """A target-scoped grant covers only the review target values it names."""
+    targets = scope.get("targets")
+    if not targets:
+        return []
+    errors: list[str] = []
+    fields = review_target_fields(proposal, schema_files) or []
+    for name, allowed in targets.items():
+        if name not in fields:
+            errors.append(f"{label} standing grant scopes {name}, which is not a review target")
+            continue
+        value = proposal["payload"].get(name, [])
+        values = value if isinstance(value, list) else [value]
+        if any(not isinstance(item, str) or item not in allowed for item in values):
+            errors.append(f"{label} standing grant does not cover target {name}")
+    return errors
+
+
 def standing_grant_errors(
-    proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]]
+    proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]],
+    schema_files: dict[str, Path] | None = None,
 ) -> list[str]:
     """An auto approval under a standing grant stays inside what the granting human allowed."""
     errors: list[str] = []
@@ -893,6 +943,14 @@ def standing_grant_errors(
             errors.append(f"{label} standing grant does not cover {proposal['action_type']}")
         if RISK_ORDER[proposal["risk"]] > RISK_ORDER[scope["max_risk"]]:
             errors.append(f"{label} standing grant does not cover {proposal['risk']} risk")
+        errors.extend(grant_target_errors(label, scope, proposal, schema_files))
+        limit = scope.get("value_limit")
+        if limit is not None:
+            value = pointer_number(proposal["payload"], limit["pointer"])
+            if value is None:
+                errors.append(f"{label} standing grant value {limit['pointer']} is not a number in the action")
+            elif value > limit["max_per_use"]:
+                errors.append(f"{label} exceeds its standing grant's per-use value limit")
         if grant["use_number"] > grant["max_uses"]:
             errors.append(f"{label} standing grant is used beyond its max_uses")
         conflicts = separation_conflicts(grant["granted_by"]["identifier"], request, agents)
@@ -995,6 +1053,17 @@ def relay_errors(
     if len(witnesses) != len(relay) or observed != expected:
         errors.append("audit approval.relayed witnesses disagree with the request relay")
     return errors
+
+
+def review_window_errors(request: dict[str, Any]) -> list[str]:
+    """A request leaves its approver at least the review time its policy promises."""
+    minimum = request["policy"]["requirements"].get("minimum_review_seconds")
+    if minimum is None:
+        return []
+    window = (parse_time(request["expires_at"]) - parse_time(request["requested_at"])).total_seconds()
+    if window < minimum:
+        return ["request gives the approver less than the policy's minimum review window"]
+    return []
 
 
 def policy_refusal_errors(request: dict[str, Any]) -> list[str]:
@@ -1138,6 +1207,30 @@ def lifecycle_notice_errors(envelope: dict[str, Any]) -> list[str]:
     return errors
 
 
+def audit_event_hash(event: dict[str, Any]) -> str:
+    """The hash an audit event commits to: the digest of every field except event_hash itself."""
+    return digest({key: value for key, value in event.items() if key != "event_hash"})
+
+
+def audit_link_errors(
+    event: dict[str, Any], sequence: int, previous_hash: str | None, previous_recorded_at: datetime | None,
+) -> list[str]:
+    """One link of an audit hash chain: its place in the sequence, its hashes and its recording time."""
+    errors: list[str] = []
+    if event["sequence"] != sequence:
+        errors.append("audit sequence is not contiguous")
+    if event["previous_event_hash"] != previous_hash:
+        errors.append(f"audit event {event['event_id']} has a broken previous hash")
+    if event["event_hash"] != audit_event_hash(event):
+        errors.append(f"audit event {event['event_id']} hash mismatch")
+    recorded_at = parse_time(event["recorded_at"])
+    if recorded_at < parse_time(event["occurred_at"]):
+        errors.append(f"audit event {event['event_id']} was recorded before it occurred")
+    if previous_recorded_at and recorded_at < previous_recorded_at:
+        errors.append("audit event recording times are not monotonic")
+    return errors
+
+
 def audit_snapshot_errors(events: list[dict[str, Any]], snapshot: dict[str, Any]) -> list[str]:
     """Whether an AuditSnapshot manifest describes exactly this non-empty event range."""
     errors: list[str] = []
@@ -1210,6 +1303,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("request expiry cannot outlive proposal expiry")
     if parse_time(request["policy"]["evaluated_at"]) > requested_at:
         errors.append("policy evaluation occurred after the approval request")
+    errors.extend(review_window_errors(request))
 
     delegation_chain = proposal["delegation_chain"]
     delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
@@ -1397,7 +1491,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     errors.extend(policy_outcome_errors(request, approvals, dispatches))
     errors.extend(effect_errors(proposal, review_snapshots, request, approvals))
     errors.extend(precondition_errors(proposal, review_snapshots, dispatches))
-    errors.extend(standing_grant_errors(proposal, request, approvals))
+    errors.extend(standing_grant_errors(proposal, request, approvals, schema_files))
     errors.extend(grant_issuance_errors(proposal, approvals))
     errors.extend(relay_errors(proposal, request, approvals, events))
     errors.extend(lifecycle_notice_errors(envelope))
@@ -1716,26 +1810,13 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     stream_ids: set[str] = set()
     for expected_sequence, event in enumerate(events, start=1):
         stream_ids.add(event["stream_id"])
-        if event["sequence"] != expected_sequence:
-            errors.append("audit sequence is not contiguous")
-        if event["previous_event_hash"] != expected_previous:
-            errors.append(f"audit event {event['event_id']} has a broken previous hash")
-        unhashed = {key: value for key, value in event.items() if key != "event_hash"}
-        expected_event_hash = digest(unhashed)
-        if event["event_hash"] != expected_event_hash:
-            errors.append(f"audit event {event['event_id']} hash mismatch")
+        errors.extend(audit_link_errors(event, expected_sequence, expected_previous, previous_recorded_at))
         if event["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"audit event {event['event_id']} points at another proposal")
         if event["tenant"] != proposal["tenant"]:
             errors.append(f"audit event {event['event_id']} points at another tenant")
-        occurred_at = parse_time(event["occurred_at"])
-        recorded_at = parse_time(event["recorded_at"])
-        if recorded_at < occurred_at:
-            errors.append(f"audit event {event['event_id']} was recorded before it occurred")
-        if previous_recorded_at and recorded_at < previous_recorded_at:
-            errors.append("audit event recording times are not monotonic")
         expected_previous = event["event_hash"]
-        previous_recorded_at = recorded_at
+        previous_recorded_at = parse_time(event["recorded_at"])
     if len(stream_ids) != 1:
         errors.append("audit events span more than one stream")
 
@@ -1938,17 +2019,30 @@ RECORD_SCHEMAS = {
 }
 
 
+def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
+    """A standalone ReviewSnapshot proves the hashes of what it showed the approver."""
+    errors: list[str] = []
+    if snapshot["content_hash"] != digest(snapshot["content"]):
+        errors.append("review snapshot content_hash does not match its content")
+    if snapshot["payload_hash"] != digest(snapshot["content"]["arguments"]):
+        errors.append("review snapshot payload_hash does not match the arguments it shows")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
     "dispatch-record": execution_grant_errors,
     "approval-policy": policy_snapshot_errors,
-    "approval-request": lambda record: policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record),
+    "approval-request": lambda record: (
+        policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)
+    ),
     "approval-pending-notice": pending_notice_errors,
 }
 
 
-def record_errors(kind: str, record: Any) -> list[str]:
+def record_errors(kind: str, record: Any, *, self_check: bool = True) -> list[str]:
     """Structural validation of one standalone record, plus its own proof when present."""
     schemas, registry = schema_catalog()
     validator = validator_for(RECORD_SCHEMAS[kind], schemas, registry)
@@ -1956,15 +2050,19 @@ def record_errors(kind: str, record: Any) -> list[str]:
     for error in sorted(validator.iter_errors(record), key=lambda item: list(item.path)):
         location = "/".join(str(part) for part in error.path) or "<root>"
         errors.append(f"{location}: {error.message}")
-    if not errors and kind in RECORD_SELF_CHECKS:
+    if not errors and self_check and kind in RECORD_SELF_CHECKS:
         errors.extend(RECORD_SELF_CHECKS[kind](record))
     return errors
 
 
 def audit_export_errors(
-    events: Any, snapshot: Any, anchor: str | None = None
+    events: Any, snapshot: Any, anchor: str | None = None, previous: Any = None
 ) -> list[str]:
-    """Verify an exported event range against its AuditSnapshot without the lifecycle records."""
+    """Verify an exported event range against its AuditSnapshot without the lifecycle records.
+
+    With the previous export's retained AuditSnapshot, the range must continue it exactly:
+    same stream, the next sequence number, and the previous snapshot's terminal hash.
+    """
     schemas, registry = schema_catalog()
     if not isinstance(events, list) or not events:
         return ["audit export must be a non-empty event array"]
@@ -1972,6 +2070,11 @@ def audit_export_errors(
         f"audit snapshot: {error.message}"
         for error in validator_for("schemas/audit-snapshot.schema.json", schemas, registry).iter_errors(snapshot)
     ]
+    if previous is not None:
+        errors.extend(
+            f"previous audit snapshot: {error.message}"
+            for error in validator_for("schemas/audit-snapshot.schema.json", schemas, registry).iter_errors(previous)
+        )
     event_validator = validator_for("schemas/audit-event.schema.json", schemas, registry)
     for index, event in enumerate(events):
         if list(event_validator.iter_errors(event)):
@@ -1986,6 +2089,13 @@ def audit_export_errors(
         errors.append("partial audit export does not name the preceding event hash")
     if anchor is not None and first["previous_event_hash"] != anchor:
         errors.append("audit export does not continue from the retained checkpoint")
+    if previous is not None:
+        if previous["stream_id"] != snapshot["stream_id"]:
+            errors.append("previous audit snapshot belongs to another stream")
+        if first["sequence"] != previous["last_sequence"] + 1:
+            errors.append("audit export does not start right after the previous snapshot")
+        if first["previous_event_hash"] != previous["root_event_hash"]:
+            errors.append("audit export does not continue from the previous snapshot's terminal hash")
     expected_previous = first["previous_event_hash"]
     previous_recorded_at: datetime | None = None
     event_ids: set[str] = set()
@@ -1995,25 +2105,74 @@ def audit_export_errors(
         event_ids.add(event["event_id"])
         if event["stream_id"] != snapshot["stream_id"]:
             errors.append(f"audit event {event['event_id']} belongs to another stream")
-        if event["sequence"] != first["sequence"] + offset:
-            errors.append("audit sequence is not contiguous")
-        if event["previous_event_hash"] != expected_previous:
-            errors.append(f"audit event {event['event_id']} has a broken previous hash")
-        if event["event_hash"] != digest({key: value for key, value in event.items() if key != "event_hash"}):
-            errors.append(f"audit event {event['event_id']} hash mismatch")
-        recorded_at = parse_time(event["recorded_at"])
-        if recorded_at < parse_time(event["occurred_at"]):
-            errors.append(f"audit event {event['event_id']} was recorded before it occurred")
-        if previous_recorded_at and recorded_at < previous_recorded_at:
-            errors.append("audit event recording times are not monotonic")
+        errors.extend(audit_link_errors(event, first["sequence"] + offset, expected_previous, previous_recorded_at))
         expected_previous = event["event_hash"]
-        previous_recorded_at = recorded_at
+        previous_recorded_at = parse_time(event["recorded_at"])
     errors.extend(audit_snapshot_errors(events, snapshot))
     return errors
 
 
+def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
+    """An auto approval never overrides a human rejection of the same action in another lifecycle."""
+    errors: list[str] = []
+    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
+    for index, envelope in enumerate(envelopes):
+        proposal = envelope["proposal"]
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
+                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
+    for index, envelope in enumerate(envelopes):
+        proposal = envelope["proposal"]
+        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        for approval in envelope["approvals"]:
+            if approval["decision"] != "auto_approved":
+                continue
+            decided_at = parse_time(approval["decided_at"])
+            for source, rejected_at in rejections.get(action, []):
+                if source != index and rejected_at <= decided_at:
+                    errors.append(
+                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
+                    )
+    return errors
+
+
+def successor_errors(envelopes: list[dict[str, Any]]) -> list[str]:
+    """A superseded request names a successor for its own proposal and tenant, proposed after it."""
+    errors: list[str] = []
+    requests = {envelope["request"]["request_id"]: (index, envelope) for index, envelope in enumerate(envelopes)}
+    for index, envelope in enumerate(envelopes):
+        successor = envelope["request"].get("superseded_by")
+        if successor is None or successor["request_id"] not in requests:
+            continue
+        later, replacement = requests[successor["request_id"]]
+        prefix = f"envelopes {index} and {later}: request {envelope['request']['request_id']}"
+        if replacement["proposal"]["proposal_id"] != successor["proposal_id"] or replacement["proposal"]["tenant"] != envelope["proposal"]["tenant"]:
+            errors.append(f"{prefix} names a successor for another proposal or tenant")
+        elif parse_time(replacement["proposal"]["created_at"]) < parse_time(envelope["request"]["requested_at"]):
+            errors.append(f"{prefix} names a successor proposed before it")
+    return errors
+
+
+def grant_origin_errors(cited: list[tuple[int, dict[str, Any]]], approvals_by_id: dict[str, tuple[int, dict[str, Any]]]) -> list[str]:
+    """A standing grant that names its issuing approval carries exactly the terms that approval issued."""
+    errors: list[str] = []
+    for index, grant in cited:
+        origin = grant["origin"]
+        if origin["approval_id"] not in approvals_by_id:
+            continue
+        source, approval = approvals_by_id[origin["approval_id"]]
+        issued = approval.get("issued_grant")
+        prefix = f"envelopes {source} and {index}: standing grant {grant['grant_id']}"
+        if issued is None or issued["grant_id"] != grant["grant_id"] or approval["request_id"] != origin["request_id"]:
+            errors.append(f"{prefix} names approval {origin['approval_id']}, which did not issue it")
+        elif grant["granted_by"] != approval["decided_by"] or any(grant[key] != issued[key] for key in ("granted_at", "expires_at", "scope", "max_uses")):
+            errors.append(f"{prefix} changes the terms its approval issued")
+    return errors
+
+
 def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
-    """Rules across every lifecycle a deployment admitted: unique identities, standing grant uses, terms and origins, idempotency, and successors."""
+    """Rules across every lifecycle a deployment admitted: unique identities, standing grant uses, terms and origins, idempotency, successors, and final human rejections."""
     errors: list[str] = []
     seen: dict[str, dict[Any, int]] = {
         "proposal_id": {}, "request_id": {}, "call": {}, "dispatch_id": {}, "audit_stream": {}, "grant_use": {}, "grant_issue": {},
@@ -2022,6 +2181,7 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     cited: list[tuple[int, dict[str, Any]]] = []
     approvals_by_id: dict[str, tuple[int, dict[str, Any]]] = {}
     idempotency: dict[tuple[str, str], tuple[int, str]] = {}
+    grant_values: dict[str, tuple[float, list[int]]] = {}
 
     def claim(kind: str, key: Any, index: int, message: str) -> None:
         if key in seen[kind] and seen[kind][key] != index:
@@ -2046,6 +2206,14 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
             claim("grant_use", (grant["grant_id"], grant["use_number"]), index, f"use standing grant {grant['grant_id']} number {grant['use_number']} twice")
             if "origin" in grant:
                 cited.append((index, grant))
+            limit = grant["scope"].get("value_limit")
+            value = pointer_number(proposal["payload"], limit["pointer"]) if limit else None
+            if limit and "max_total" in limit and value is not None:
+                total, users = grant_values.get(grant["grant_id"], (0, []))
+                grant_values[grant["grant_id"]] = (total + value, users + [index])
+                if total + value > limit["max_total"] and total <= limit["max_total"]:
+                    listed = ", ".join(str(item) for item in users + [index])
+                    errors.append(f"envelopes {listed}: uses exceed the value limit of standing grant {grant['grant_id']}")
         for approval in envelope["approvals"]:
             approvals_by_id.setdefault(approval["approval_id"], (index, approval))
             if "issued_grant" in approval:
@@ -2055,28 +2223,9 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
         if key in idempotency and idempotency[key][1] != action_hash:
             errors.append(f"envelopes {idempotency[key][0]} and {index}: idempotency_key binds two different actions")
         idempotency.setdefault(key, (index, action_hash))
-    requests = {envelope["request"]["request_id"]: (index, envelope) for index, envelope in enumerate(envelopes)}
-    for index, envelope in enumerate(envelopes):
-        successor = envelope["request"].get("superseded_by")
-        if successor is None or successor["request_id"] not in requests:
-            continue
-        later, replacement = requests[successor["request_id"]]
-        prefix = f"envelopes {index} and {later}: request {envelope['request']['request_id']}"
-        if replacement["proposal"]["proposal_id"] != successor["proposal_id"] or replacement["proposal"]["tenant"] != envelope["proposal"]["tenant"]:
-            errors.append(f"{prefix} names a successor for another proposal or tenant")
-        elif parse_time(replacement["proposal"]["created_at"]) < parse_time(envelope["request"]["requested_at"]):
-            errors.append(f"{prefix} names a successor proposed before it")
-    for index, grant in cited:
-        origin = grant["origin"]
-        if origin["approval_id"] not in approvals_by_id:
-            continue
-        source, approval = approvals_by_id[origin["approval_id"]]
-        issued = approval.get("issued_grant")
-        prefix = f"envelopes {source} and {index}: standing grant {grant['grant_id']}"
-        if issued is None or issued["grant_id"] != grant["grant_id"] or approval["request_id"] != origin["request_id"]:
-            errors.append(f"{prefix} names approval {origin['approval_id']}, which did not issue it")
-        elif grant["granted_by"] != approval["decided_by"] or any(grant[key] != issued[key] for key in ("granted_at", "expires_at", "scope", "max_uses")):
-            errors.append(f"{prefix} changes the terms its approval issued")
+    errors.extend(rejected_action_errors(envelopes))
+    errors.extend(successor_errors(envelopes))
+    errors.extend(grant_origin_errors(cited, approvals_by_id))
     return errors
 
 
@@ -2118,9 +2267,63 @@ def validate_inputs(args: argparse.Namespace) -> list[tuple[str, list[str]]]:
             raise ValueError("--audit-events and --audit-snapshot must be given together")
         results.append((
             args.audit_events,
-            audit_export_errors(read_json_input(args.audit_events), read_json_input(args.audit_snapshot), args.anchor),
+            audit_export_errors(
+                read_json_input(args.audit_events), read_json_input(args.audit_snapshot), args.anchor,
+                read_json_input(args.previous_snapshot) if args.previous_snapshot else None,
+            ),
         ))
+    elif args.previous_snapshot:
+        raise ValueError("--previous-snapshot needs --audit-events and --audit-snapshot")
     return results
+
+
+def document_hashes(document: Any) -> dict[str, str]:
+    """The hashes a gate stores for a ProposedAction or a ReviewSnapshot, after it passes its schema."""
+    if not record_errors("proposed-action", document, self_check=False):
+        return {"kind": "proposed-action", "action_hash": digest(document), "payload_hash": digest(document["payload"])}
+    if not record_errors("review-snapshot", document, self_check=False):
+        return {
+            "kind": "review-snapshot", "content_hash": digest(document["content"]),
+            "payload_hash": digest(document["content"]["arguments"]),
+        }
+    raise ValueError("--hash takes a valid proposed-action or review-snapshot")
+
+
+ANNOTATION_TITLE = "agent-approval-gate"
+
+
+def _annotation_escape(value: str, *, prop: bool = False) -> str:
+    value = value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return value.replace(":", "%3A").replace(",", "%2C") if prop else value
+
+
+def github_annotation(file: str | None, message: str, level: str = "error") -> str:
+    """One GitHub Actions workflow command, escaped as the runner expects."""
+    where = f"file={_annotation_escape(file, prop=True)}," if file else ""
+    return f"::{level} {where}title={ANNOTATION_TITLE}::{_annotation_escape(message)}"
+
+
+def report_lines(
+    results: list[tuple[str, list[str]]], ok: bool, args: argparse.Namespace, user_mode: bool,
+) -> list[str]:
+    """What the CLI prints for a finished validation: one JSON object, text lines, or workflow commands."""
+    if args.json:
+        return [json.dumps({"ok": ok, "results": [{"input": name, "errors": errors} for name, errors in results]}, indent=2)]
+    github = args.format == "github"
+    lines: list[str] = []
+    for name, errors in results:
+        for error in errors:
+            if github:
+                lines.append(github_annotation(None if name.startswith("<") or name == "repository" else name, error))
+            else:
+                lines.append(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
+    if ok and not args.quiet:
+        summary = (
+            "All schemas, examples, negative vectors, and lifecycle invariants passed."
+            if not user_mode else f"All {len(results)} inputs passed."
+        )
+        lines.append(f"::notice title={ANNOTATION_TITLE}::{summary}" if github else summary)
+    return lines
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2129,6 +2332,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--quiet", action="store_true", help="print nothing on success")
     parser.add_argument("--json", action="store_true", help="print one JSON result object")
+    parser.add_argument("--format", choices=["text", "github"], default="text",
+                        help="github prints each failure as a GitHub Actions error annotation on its file")
     parser.add_argument("--envelope", action="append", default=[], metavar="FILE",
                         help="complete approval envelope; repeat to also check identities across envelopes")
     parser.add_argument("--record", action="append", nargs=2, default=[], metavar=("KIND", "FILE"),
@@ -2138,28 +2343,33 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audit-events", metavar="FILE", help="exported audit events (.json array or .jsonl)")
     parser.add_argument("--audit-snapshot", metavar="FILE", help="AuditSnapshot manifest for the exported events")
     parser.add_argument("--anchor", metavar="SHA256", help="retained hash of the event preceding a partial export")
+    parser.add_argument("--previous-snapshot", metavar="FILE",
+                        help="retained AuditSnapshot of the previous export, which this export must continue")
+    parser.add_argument("--hash", metavar="FILE",
+                        help="print the action, payload, or review content hashes of a proposed-action or review-snapshot")
     args = parser.parse_args(argv)
-    user_mode = bool(args.envelope or args.record or args.audit_events or args.audit_snapshot)
+    if args.hash:
+        try:
+            print(json.dumps(document_hashes(read_json_input(args.hash)), indent=2))
+        except (OSError, ValueError) as error:
+            print(json.dumps({"ok": False, "error": str(error)}))
+            return 2
+        return 0
+    user_mode = bool(args.envelope or args.record or args.audit_events or args.audit_snapshot or args.previous_snapshot)
     try:
         results = validate_inputs(args) if user_mode else [("repository", validate_repository())]
     except (OSError, ValueError, TypeError, KeyError, IndexError) as error:
         # Only file and parse failures in your own inputs are specific enough to echo back.
         readable = user_mode and isinstance(error, (OSError, ValueError))
         message = str(error) if readable else "contract input could not be validated"
-        print(json.dumps({"ok": False, "error": message}) if args.json else f"ERROR: {message}")
+        if args.json:
+            print(json.dumps({"ok": False, "error": message}))
+        else:
+            print(github_annotation(None, message) if args.format == "github" else f"ERROR: {message}")
         return 2
     ok = not any(errors for _, errors in results)
-    if args.json:
-        print(json.dumps({"ok": ok, "results": [{"input": name, "errors": errors} for name, errors in results]}, indent=2))
-    else:
-        for name, errors in results:
-            for error in errors:
-                print(f"FAIL: {error}" if name == "repository" else f"FAIL: {name}: {error}")
-        if ok and not args.quiet:
-            print(
-                "All schemas, examples, negative vectors, and lifecycle invariants passed."
-                if not user_mode else f"All {len(results)} inputs passed."
-            )
+    for line in report_lines(results, ok, args, user_mode):
+        print(line)
     return 0 if ok else 1
 
 

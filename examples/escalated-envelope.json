@@ -1,8 +1,8 @@
 {
-  "schema_version": "3.4.1",
+  "schema_version": "3.5.0",
   "captured_at": "2026-04-28T09:14:35Z",
   "proposal": {
-    "schema_version": "3.4.1",
+    "schema_version": "3.5.0",
     "proposal_id": "prop_2026-04-28_b3f1a2c4",
     "call_id": "call_2026-04-28_7e19c5ad",
     "agent": {
@@ -27,9 +27,9 @@
     ],
     "action_type": "email.send",
     "payload_schema": {
-      "id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.4.1/schemas/actions/email.send.schema.json",
-      "version": "3.4.1",
-      "digest": "sha256:4a96e464f6d45da5c306a45970af1e738e2be63fdae33b1c086fc014b1dca3e0"
+      "id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.5.0/schemas/actions/email.send.schema.json",
+      "version": "3.5.0",
+      "digest": "sha256:00c79677c2d2fdb9b789e4c1301a29ccf44dd9fb0e18efeda4f628ff14ac7fd5"
     },
     "payload": {
       "from": "support@acme-corp.example",
@@ -57,10 +57,10 @@
   },
   "validations": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "validation_id": "validation_2026-04-28_841ac000",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "validator": {
         "kind": "system",
         "identifier": "approval-validator",
@@ -99,10 +99,10 @@
   ],
   "review_snapshots": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "snapshot_id": "review_2026-04-28_47b2c000",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "payload_hash": "sha256:c919182dcf3aa49d95f5927636aeb7a6a227fa9f9b3daa7384ac4c531a9f891b",
       "content_hash": "sha256:8c01b7a1cb615599ad2a3e2f36a282099ae522ed9115b14a7aec593be55b0d00",
       "rendered_at": "2026-04-28T09:14:26Z",
@@ -150,12 +150,12 @@
     }
   ],
   "request": {
-    "schema_version": "3.4.1",
+    "schema_version": "3.5.0",
     "request_id": "req_2026-04-28_6a2d8800",
     "proposal_id": "prop_2026-04-28_b3f1a2c4",
     "call_id": "call_2026-04-28_7e19c5ad",
     "tenant": "acme-corp",
-    "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+    "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
     "validation_id": "validation_2026-04-28_841ac000",
     "review_snapshot_id": "review_2026-04-28_47b2c000",
     "callback_nonce_hash": "sha256:91eaf28be1fa8121d74d9ce65298da05363c70dfb691c4c4e1a17691bb09966a",
@@ -174,12 +174,12 @@
       }
     },
     "policy": {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "policy_id": "policy.high-risk-email.v1",
       "revision": "2026-04-15.3",
       "policy_digest": "sha256:a4f5ac837738a43e70baa0f2d602bbba2f2285a518beb568746f310f0678dc35",
       "evaluation_id": "eval_2026-04-28_1c4f8a00",
-      "material_input_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "material_input_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "evaluated_at": "2026-04-28T09:14:24Z",
       "outcome": "require_approval",
       "requirements": {
@@ -250,12 +250,12 @@
   },
   "approvals": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "approval_id": "approval_2026-04-28_f9821000",
       "request_id": "req_2026-04-28_6a2d8800",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
       "request_revision": 1,
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "payload_hash": "sha256:c919182dcf3aa49d95f5927636aeb7a6a227fa9f9b3daa7384ac4c531a9f891b",
       "review_snapshot_id": "review_2026-04-28_47b2c000",
       "review_content_hash": "sha256:8c01b7a1cb615599ad2a3e2f36a282099ae522ed9115b14a7aec593be55b0d00",
@@ -291,14 +291,14 @@
   ],
   "resolutions": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "resolution_id": "resolution_2026-04-28_78ac1000",
       "approval_id": "approval_2026-04-28_f9821000",
       "request_id": "req_2026-04-28_6a2d8800",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
       "call_id": "call_2026-04-28_7e19c5ad",
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
-      "approval_record_hash": "sha256:0e480aa7ca32f249e3e2a9cd811833761f44c42503ae6a1e05da07553f0f0895",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
+      "approval_record_hash": "sha256:b402062145ee5639045f6bee7f82f51be9b19c1cb80000326ade483ac2c13080",
       "decision": "approved",
       "terminal": true,
       "disposition": "execute_once",
@@ -315,11 +315,11 @@
   ],
   "authority_snapshots": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "authority_snapshot_id": "authority_2026-04-28_9bc31000",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
       "request_id": "req_2026-04-28_6a2d8800",
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "checked_at": "2026-04-28T09:14:33Z",
       "valid_until": "2026-04-28T09:15:33Z",
       "status": "active",
@@ -368,7 +368,7 @@
   ],
   "dispatches": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "dispatch_id": "dispatch_2026-04-28_4ad31000",
       "proposal_id": "prop_2026-04-28_b3f1a2c4",
       "request_id": "req_2026-04-28_6a2d8800",
@@ -376,7 +376,7 @@
         "approval_2026-04-28_f9821000"
       ],
       "authority_snapshot_id": "authority_2026-04-28_9bc31000",
-      "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+      "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
       "idempotency_key": "idem_email_ZD-48211_reply_01",
       "attempt": 1,
       "max_attempts": 3,
@@ -397,12 +397,12 @@
   ],
   "audit_events": [
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000001",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 1,
       "previous_event_hash": null,
-      "event_hash": "sha256:b8382a0c3f6a2c333e50dcb68174379a1b2c050f36cc1ba2e859d5c80abd7444",
+      "event_hash": "sha256:8ef30fcbd25d68c3c85e37c4e970f088225a66f3a152310527532a91250298f5",
       "event_type": "proposal.received",
       "occurred_at": "2026-04-28T09:14:23Z",
       "recorded_at": "2026-04-28T09:14:24Z",
@@ -426,16 +426,16 @@
       },
       "references": {},
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9"
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000002",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 2,
-      "previous_event_hash": "sha256:b8382a0c3f6a2c333e50dcb68174379a1b2c050f36cc1ba2e859d5c80abd7444",
-      "event_hash": "sha256:006dd26643daf7a63deefa349d3ee4913ef5f3e9137b5030c7ced29516ee631c",
+      "previous_event_hash": "sha256:8ef30fcbd25d68c3c85e37c4e970f088225a66f3a152310527532a91250298f5",
+      "event_hash": "sha256:3c86d0224229631db3f6be36fcd87d710e0b51ef4547a85cfb78110467a0dfeb",
       "event_type": "validation.passed",
       "occurred_at": "2026-04-28T09:14:24Z",
       "recorded_at": "2026-04-28T09:14:24Z",
@@ -461,16 +461,16 @@
         "validation_id": "validation_2026-04-28_841ac000"
       },
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9"
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000003",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 3,
-      "previous_event_hash": "sha256:006dd26643daf7a63deefa349d3ee4913ef5f3e9137b5030c7ced29516ee631c",
-      "event_hash": "sha256:f146365452ce302bc6acd7c061f1a30a0a768b90d1a6726209e76927763650e4",
+      "previous_event_hash": "sha256:3c86d0224229631db3f6be36fcd87d710e0b51ef4547a85cfb78110467a0dfeb",
+      "event_hash": "sha256:836f44c9323232999b56508cd71899f20943117ee16c9528eb53b08cafa42528",
       "event_type": "approval.requested",
       "occurred_at": "2026-04-28T09:14:25Z",
       "recorded_at": "2026-04-28T09:14:25Z",
@@ -498,17 +498,17 @@
         "policy_evaluation_id": "eval_2026-04-28_1c4f8a00"
       },
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
         "policy_revision": "2026-04-15.3"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000004",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 4,
-      "previous_event_hash": "sha256:f146365452ce302bc6acd7c061f1a30a0a768b90d1a6726209e76927763650e4",
-      "event_hash": "sha256:54e2d110915a58bc9a61853105253b4cad6aa9b4c087aaffc55fba5569d3912c",
+      "previous_event_hash": "sha256:836f44c9323232999b56508cd71899f20943117ee16c9528eb53b08cafa42528",
+      "event_hash": "sha256:74803868a918a209e84c5e9ef7ca3dedaa74ed6204f6ab05c2491aaf8d59dd51",
       "event_type": "review.presented",
       "occurred_at": "2026-04-28T09:14:26Z",
       "recorded_at": "2026-04-28T09:14:26Z",
@@ -535,18 +535,18 @@
         "review_snapshot_id": "review_2026-04-28_47b2c000"
       },
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
         "payload_hash": "sha256:c919182dcf3aa49d95f5927636aeb7a6a227fa9f9b3daa7384ac4c531a9f891b",
         "review_content_hash": "sha256:8c01b7a1cb615599ad2a3e2f36a282099ae522ed9115b14a7aec593be55b0d00"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_escalated_01",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 5,
-      "previous_event_hash": "sha256:54e2d110915a58bc9a61853105253b4cad6aa9b4c087aaffc55fba5569d3912c",
-      "event_hash": "sha256:f25946d31279ffbce50e1a80bb2989c46c60bac1246ddd1dfc110b9ab36cf8ad",
+      "previous_event_hash": "sha256:74803868a918a209e84c5e9ef7ca3dedaa74ed6204f6ab05c2491aaf8d59dd51",
+      "event_hash": "sha256:aee4b80b50e8f3ae4fef8ba1e7cdd56e146dfa81d4092fca812020cc2d302d37",
       "event_type": "approval.escalated",
       "occurred_at": "2026-04-28T09:14:28Z",
       "recorded_at": "2026-04-28T09:14:28Z",
@@ -577,12 +577,12 @@
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000005",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 6,
-      "previous_event_hash": "sha256:f25946d31279ffbce50e1a80bb2989c46c60bac1246ddd1dfc110b9ab36cf8ad",
-      "event_hash": "sha256:80dd6447c3d043300005a0f3e68278013129c19012f951abf615a39b163cb917",
+      "previous_event_hash": "sha256:aee4b80b50e8f3ae4fef8ba1e7cdd56e146dfa81d4092fca812020cc2d302d37",
+      "event_hash": "sha256:1a575e905ee4da463bbfcdea63fc6a1a3bac80fc8e8487f21c2006ce8f977a6e",
       "event_type": "approval.decided",
       "occurred_at": "2026-04-28T09:14:30Z",
       "recorded_at": "2026-04-28T09:14:31Z",
@@ -615,19 +615,19 @@
       "detail": {
         "decision": "approved",
         "channel": "email",
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
         "payload_hash": "sha256:c919182dcf3aa49d95f5927636aeb7a6a227fa9f9b3daa7384ac4c531a9f891b",
         "policy_revision": "2026-04-15.3",
         "wait_ms": 7000
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000006",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 7,
-      "previous_event_hash": "sha256:80dd6447c3d043300005a0f3e68278013129c19012f951abf615a39b163cb917",
-      "event_hash": "sha256:d2ad7aee925bc6a93a8634c8ce0c09e2ba11a828c59640590b2515fe2e5e6164",
+      "previous_event_hash": "sha256:1a575e905ee4da463bbfcdea63fc6a1a3bac80fc8e8487f21c2006ce8f977a6e",
+      "event_hash": "sha256:ab4104d55bba64f1047714587967c1083c3594805477dc8783a947d1331c2e25",
       "event_type": "resolution.emitted",
       "occurred_at": "2026-04-28T09:14:32Z",
       "recorded_at": "2026-04-28T09:14:32Z",
@@ -656,16 +656,16 @@
       },
       "detail": {
         "decision": "approved",
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9"
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000007",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 8,
-      "previous_event_hash": "sha256:d2ad7aee925bc6a93a8634c8ce0c09e2ba11a828c59640590b2515fe2e5e6164",
-      "event_hash": "sha256:4145fa0e6189e150355967125a2d7f05d2fd08b7840057450cfdff24f305a295",
+      "previous_event_hash": "sha256:ab4104d55bba64f1047714587967c1083c3594805477dc8783a947d1331c2e25",
+      "event_hash": "sha256:fa1fc0dc92eb55d1d98599aa26d9e39a4ebd1b03b778f13852fc73d22d82269a",
       "event_type": "authority.checked",
       "occurred_at": "2026-04-28T09:14:33Z",
       "recorded_at": "2026-04-28T09:14:33Z",
@@ -693,16 +693,16 @@
         "authority_snapshot_id": "authority_2026-04-28_9bc31000"
       },
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9"
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000008",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 9,
-      "previous_event_hash": "sha256:4145fa0e6189e150355967125a2d7f05d2fd08b7840057450cfdff24f305a295",
-      "event_hash": "sha256:5c230c7b801900085c00fd69c3f713812939e475d4e9255e4a1c2e95bd34378d",
+      "previous_event_hash": "sha256:fa1fc0dc92eb55d1d98599aa26d9e39a4ebd1b03b778f13852fc73d22d82269a",
+      "event_hash": "sha256:4c25bb9335208d06a64c43d61a69395ac67a7a7c9655fbac7abd3d3f019e00bb",
       "event_type": "dispatch.succeeded",
       "occurred_at": "2026-04-28T09:14:34Z",
       "recorded_at": "2026-04-28T09:14:34Z",
@@ -730,18 +730,18 @@
         "dispatch_id": "dispatch_2026-04-28_4ad31000"
       },
       "detail": {
-        "action_hash": "sha256:b956a738ffe6bc83b3a08677886601d3441cdc5bc3f5e3c680384b96a4c205a9",
+        "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
         "attempt": 1,
         "provider_result_hash": "sha256:78b0436944885eb78c09ea1a657e2d2c57b0d9672a19f709e6724c22a633a29b"
       }
     },
     {
-      "schema_version": "3.4.1",
+      "schema_version": "3.5.0",
       "event_id": "event_2026-04-28_00000009",
       "stream_id": "stream_prop_b3f1a2c4",
       "sequence": 10,
-      "previous_event_hash": "sha256:5c230c7b801900085c00fd69c3f713812939e475d4e9255e4a1c2e95bd34378d",
-      "event_hash": "sha256:433e2ed5cc330b4eb79bcc8aa7caa9b9e122d0e0d3a852cd06a1ed537cce12eb",
+      "previous_event_hash": "sha256:4c25bb9335208d06a64c43d61a69395ac67a7a7c9655fbac7abd3d3f019e00bb",
+      "event_hash": "sha256:344be6b0ab8f7b8a0522cf4ceacf8277e9ff53efe2b01f37333a2bb5027b2e43",
       "event_type": "audit.snapshotted",
       "occurred_at": "2026-04-28T09:14:35Z",
       "recorded_at": "2026-04-28T09:14:35Z",
@@ -770,7 +770,7 @@
     }
   ],
   "audit_snapshot": {
-    "schema_version": "3.4.1",
+    "schema_version": "3.5.0",
     "snapshot_id": "audit_snapshot_2026-04-28_1df41000",
     "stream_id": "stream_prop_b3f1a2c4",
     "captured_at": "2026-04-28T09:14:35Z",
@@ -778,7 +778,7 @@
     "entry_count": 10,
     "first_sequence": 1,
     "last_sequence": 10,
-    "events_digest": "sha256:a2be9f70ec78c77cf87872afe675bdf5f6ad0ac59c7131f5c8ac266267793790",
-    "root_event_hash": "sha256:433e2ed5cc330b4eb79bcc8aa7caa9b9e122d0e0d3a852cd06a1ed537cce12eb"
+    "events_digest": "sha256:d7b0a71d37eb67b023967e85c6eb342b5f8cbfc0079bcbbb353b005e84b5e591",
+    "root_event_hash": "sha256:344be6b0ab8f7b8a0522cf4ceacf8277e9ff53efe2b01f37333a2bb5027b2e43"
   }
 }

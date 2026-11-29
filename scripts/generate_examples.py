@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integrations" / "permission_protocol"))
 import adapter as permission_protocol  # noqa: E402
 from validate_contracts import (  # noqa: E402
-    digest as digest_value, encode_base64url as base64url, execution_grant_manifest,
+    audit_event_hash, digest as digest_value, encode_base64url as base64url, execution_grant_manifest,
 )
 
 
@@ -47,7 +47,7 @@ def refresh_audit(envelope: dict[str, Any]) -> None:
     for index, event in enumerate(envelope["audit_events"], 1):
         event["sequence"] = index
         event["previous_event_hash"] = previous
-        event["event_hash"] = digest_value({k: v for k, v in event.items() if k != "event_hash"})
+        event["event_hash"] = audit_event_hash(event)
         previous = event["event_hash"]
     events = envelope["audit_events"]
     envelope["audit_snapshot"].update(
@@ -58,7 +58,8 @@ def refresh_audit(envelope: dict[str, Any]) -> None:
 
 def rebind_approval(envelope: dict[str, Any]) -> dict[str, Any]:
     """Recompute the resolution receipt and audit chain after editing the approval record."""
-    envelope["resolutions"][0]["approval_record_hash"] = digest_value(envelope["approvals"][0])
+    for resolution in envelope["resolutions"][:1]:
+        resolution["approval_record_hash"] = digest_value(envelope["approvals"][0])
     refresh_audit(envelope)
     return envelope
 
@@ -123,15 +124,17 @@ def rebind_action(envelope: dict[str, Any], action_type: str, payload: dict[str,
         target={key: payload[key] for key in schema["x-review-target"] if key in payload},
     )
     review.update(action_hash=action_hash, payload_hash=payload_hash, content_hash=digest_value(review["content"]))
-    approval = envelope["approvals"][0]
-    approval.update(action_hash=action_hash, payload_hash=payload_hash, review_content_hash=review["content_hash"])
-    envelope["resolutions"][0].update(action_hash=action_hash, approval_record_hash=digest_value(approval))
-    authority = envelope["authority_snapshots"][0]
-    authority["action_hash"] = action_hash
-    for subject in authority["subjects"]:
-        subject["scopes"] = [action_type if scope == "email.send" else scope for scope in subject.get("scopes", [])]
-    authority["authority_digest"] = digest_value(authority["subjects"])
-    envelope["dispatches"][0]["action_hash"] = action_hash
+    for approval in envelope["approvals"][:1]:
+        approval.update(action_hash=action_hash, payload_hash=payload_hash, review_content_hash=review["content_hash"])
+        for resolution in envelope["resolutions"][:1]:
+            resolution.update(action_hash=action_hash, approval_record_hash=digest_value(approval))
+    for authority in envelope["authority_snapshots"][:1]:
+        authority["action_hash"] = action_hash
+        for subject in authority["subjects"]:
+            subject["scopes"] = [action_type if scope == "email.send" else scope for scope in subject.get("scopes", [])]
+        authority["authority_digest"] = digest_value(authority["subjects"])
+    for dispatch in envelope["dispatches"][:1]:
+        dispatch["action_hash"] = action_hash
     for event in envelope["audit_events"]:
         if "action_hash" in event["detail"]:
             event["detail"]["action_hash"] = action_hash
@@ -146,11 +149,14 @@ def rebind_action(envelope: dict[str, Any], action_type: str, payload: dict[str,
 def earlier_lifecycle(base: dict[str, Any]) -> dict[str, Any]:
     """The reference lifecycle one day earlier, with its own identities, so it can sit beside the reference in one set."""
     earlier = json.loads(json.dumps(base).replace("2026-04-28T", "2026-04-27T").replace("_2026-04-28_", "_2026-04-27_"))
-    earlier["proposal"]["idempotency_key"] = earlier["dispatches"][0]["idempotency_key"] = "idem_2026-04-27_reply-ticket-48213"
+    earlier["proposal"]["idempotency_key"] = "idem_2026-04-27_reply-ticket-48213"
+    for dispatch in earlier["dispatches"]:
+        dispatch["idempotency_key"] = earlier["proposal"]["idempotency_key"]
     earlier = rebind_action(earlier, earlier["proposal"]["action_type"], earlier["proposal"]["payload"])
     for event in earlier["audit_events"]:
         event["stream_id"] = "stream_prop_27f1a2c4"
     earlier["audit_snapshot"]["stream_id"] = "stream_prop_27f1a2c4"
+    refresh_audit(earlier)
     return earlier
 
 

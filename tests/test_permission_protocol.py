@@ -275,5 +275,20 @@ class AdapterTests(unittest.TestCase):
             )
 
 
+class AdapterMirrorTests(unittest.TestCase):
+    """The adapter stays standalone, so the rules it copies from the validator are pinned here."""
+
+    def test_schema_version_follows_the_release(self) -> None:
+        self.assertEqual(adapter.SCHEMA_VERSION, (ROOT / "VERSION").read_text(encoding="utf-8").strip())
+
+    def test_binding_and_digest_match_the_validator(self) -> None:
+        import validate_contracts
+        args = ("req_1", 2, "sha256:" + "0" * 64)
+        self.assertEqual(adapter.binding(*args), validate_contracts.permission_protocol_binding(*args))
+        value = {"b": [1, 2.5, "ü"], "a": None}
+        self.assertEqual(adapter.digest(value), validate_contracts.digest(value))
+        self.assertEqual(adapter.base64url(b"\xff\x00"), validate_contracts.encode_base64url(b"\xff\x00"))
+
+
 if __name__ == "__main__":
     unittest.main()
