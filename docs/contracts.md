@@ -245,6 +245,24 @@ requires that:
 approval. A grant does not override `human_required_effects`. Across a set of
 envelopes each use number is consumed once and a grant's terms never change.
 
+### A human rejection is final until a human lifts it
+
+A present human's `rejected` decision about an exact action (its tenant, action type and
+payload) outranks every way policy can approve that action later: a standing grant,
+however its scope, targets or value limit read, a bare `auto_approve` outcome, or a
+grant issued after the rejection. Across a set of envelopes, an `auto_approved` record
+for that exact action, decided at or after the rejection in another lifecycle, fails.
+Other actions under the same grant are unaffected.
+
+Only a human lifts the rejection, and only explicitly. A later `approved` record for
+the same exact action carries `lifted_rejection` with the rejected request's
+`request_id` and the rejecting `approval_id`. From that approval's decision onward,
+auto approvals of the action are judged by their grant again; an auto approval decided
+before the lift still fails. A plain human approval of the action covers that one
+action and lifts nothing. The validator refuses a lift on any other decision, a lift
+naming its own request, a lift of a rejection of another action or another request, and
+a lift decided before the rejection. A new rejection after a lift is final again.
+
 ### Target preconditions
 
 `ProposedAction.target_precondition` names the state of the target the approver saw:

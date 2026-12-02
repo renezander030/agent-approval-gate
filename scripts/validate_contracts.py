@@ -982,6 +982,15 @@ def grant_issuance_errors(proposal: dict[str, Any], approvals: list[dict[str, An
     return errors
 
 
+def lifted_rejection_errors(request: dict[str, Any], approvals: list[dict[str, Any]]) -> list[str]:
+    """A lift names a human rejection from an earlier lifecycle, never one of its own request."""
+    return [
+        f"approval {approval['approval_id']} lifts rejection {approval['lifted_rejection']['approval_id']} of its own request"
+        for approval in approvals
+        if approval.get("lifted_rejection", {}).get("request_id") == request["request_id"]
+    ]
+
+
 def revocation_errors(
     request: dict[str, Any], decision: dict[str, Any] | None, events: list[dict[str, Any]]
 ) -> list[str]:
@@ -1493,6 +1502,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     errors.extend(precondition_errors(proposal, review_snapshots, dispatches))
     errors.extend(standing_grant_errors(proposal, request, approvals, schema_files))
     errors.extend(grant_issuance_errors(proposal, approvals))
+    errors.extend(lifted_rejection_errors(request, approvals))
     errors.extend(relay_errors(proposal, request, approvals, events))
     errors.extend(lifecycle_notice_errors(envelope))
     errors.extend(escalation_errors(request, events))
@@ -2112,28 +2122,60 @@ def audit_export_errors(
     return errors
 
 
+def exact_action(proposal: dict[str, Any]) -> tuple[str, str, str]:
+    """The tenant, action type and payload a human decision about an action is about."""
+    return (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+
+
 def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
-    """An auto approval never overrides a human rejection of the same action in another lifecycle."""
+    """A human rejection of an exact action stays final over every auto approval until a human lifts it.
+
+    Every auto approval, under a standing grant or a bare auto_approve policy outcome, is
+    refused for a tenant, action type and payload a human rejected earlier in another
+    lifecycle. A later human approval of that same action that names the rejection in
+    `lifted_rejection` lifts it from its own decision onward; nothing else does.
+    """
     errors: list[str] = []
-    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
+    rejections: dict[str, tuple[int, tuple[str, str, str], datetime]] = {}
     for index, envelope in enumerate(envelopes):
-        proposal = envelope["proposal"]
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        action = exact_action(envelope["proposal"])
         for approval in envelope["approvals"]:
             if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
-                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
+                rejections.setdefault(approval["approval_id"], (index, action, parse_time(approval["decided_at"])))
+    lifts: dict[str, list[datetime]] = {}
     for index, envelope in enumerate(envelopes):
-        proposal = envelope["proposal"]
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        action = exact_action(envelope["proposal"])
+        for approval in envelope["approvals"]:
+            lifted = approval.get("lifted_rejection")
+            if lifted is None:
+                continue
+            label = f"approval {approval['approval_id']} lifts rejection {lifted['approval_id']}"
+            if lifted["approval_id"] not in rejections:
+                continue
+            source, rejected_action, rejected_at = rejections[lifted["approval_id"]]
+            prefix = f"envelopes {source} and {index}: {label}"
+            if envelopes[source]["request"]["request_id"] != lifted["request_id"]:
+                errors.append(f"{prefix}, which belongs to another request")
+            elif rejected_action != action:
+                errors.append(f"{prefix}, which rejected another action")
+            elif parse_time(approval["decided_at"]) < rejected_at:
+                errors.append(f"{prefix} before it was made")
+            elif approval["decision"] == "approved" and approval["decided_by"]["kind"] == "human":
+                lifts.setdefault(lifted["approval_id"], []).append(parse_time(approval["decided_at"]))
+    for index, envelope in enumerate(envelopes):
+        action = exact_action(envelope["proposal"])
         for approval in envelope["approvals"]:
             if approval["decision"] != "auto_approved":
                 continue
             decided_at = parse_time(approval["decided_at"])
-            for source, rejected_at in rejections.get(action, []):
-                if source != index and rejected_at <= decided_at:
-                    errors.append(
-                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
-                    )
+            for rejection_id, (source, rejected_action, rejected_at) in rejections.items():
+                if source == index or rejected_action != action or decided_at < rejected_at:
+                    continue
+                if any(rejected_at <= lifted_at <= decided_at for lifted_at in lifts.get(rejection_id, [])):
+                    continue
+                errors.append(
+                    f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
+                )
     return errors
 
 
