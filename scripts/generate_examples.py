@@ -295,6 +295,9 @@ def lifecycle_examples(base: dict[str, Any]) -> None:
     write("precondition-failed-envelope.json", stale)
 
     standing = deepcopy(base)
+    # Independently verified by the gate, rather than asserted by a tool server.
+    standing["proposal"]["effects_source"] = "gate"
+    standing["review_snapshots"][0]["content"]["effects_source"] = "gate"
     standing["proposal"]["risk"] = "medium"
     standing["review_snapshots"][0]["content"]["risk"] = "medium"
     policy = standing["request"]["policy"]

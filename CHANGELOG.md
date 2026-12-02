@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Treat effect hints without provenance as untrusted, like `tool_server` and `agent`
+  hints. Only independently verified `effects_source: "gate"` hints may relax an
+  effect requirement; policy rules and scoped grants still apply.
+
 ## 3.5.0
 
 A human rejection that stays final, grants scoped to targets and values, and checks a CI

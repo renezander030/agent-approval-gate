@@ -64,11 +64,13 @@ class UntrustedEffectHintTests(unittest.TestCase):
     def setUp(self) -> None:
         self.envelope = load("examples/standing-grant-envelope.json")
 
-    def declared_by(self, source: str) -> dict:
+    def declared_by(self, source: str | None) -> dict:
         envelope = deepcopy(self.envelope)
-        envelope["proposal"]["effects_source"] = source
-        for snapshot in envelope["review_snapshots"]:
-            snapshot["content"]["effects_source"] = source
+        for record in (envelope["proposal"], *(s["content"] for s in envelope["review_snapshots"])):
+            if source is None:
+                record.pop("effects_source", None)
+            else:
+                record["effects_source"] = source
         return rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
 
     def test_gate_verified_hints_keep_their_auto_approval(self) -> None:
@@ -76,6 +78,58 @@ class UntrustedEffectHintTests(unittest.TestCase):
 
     def test_tool_server_hints_cannot_waive_a_human(self) -> None:
         self.assertIn("effects destructive cannot be auto approved", validate_envelope(self.declared_by("tool_server")))
+
+    def test_harmless_untrusted_hints_cannot_waive_any_effect_requirement(self) -> None:
+        for source in (None, "tool_server", "agent"):
+            for required in ("destructive", "open_world", "not_idempotent", "not_read_only"):
+                with self.subTest(source=source, required=required):
+                    envelope = self.declared_by(source)
+                    for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+                        record["effects"] = dict(read_only=True, destructive=False, idempotent=True, open_world=False)
+                    envelope["request"]["policy"]["requirements"]["human_required_effects"] = [required]
+                    envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+                    errors = validate_envelope(envelope)
+                    self.assertIn(f"effects {required} cannot be auto approved", errors)
+                    self.assertIn(f"effects {required} require a human approval", errors)
+
+    def test_destructive_server_hint_tightens_auto_approval(self) -> None:
+        envelope = self.declared_by("tool_server")
+        for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+            record["effects"]["destructive"] = True
+        envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+        self.assertIn("effects destructive cannot be auto approved", validate_envelope(envelope))
+
+    def test_untrusted_hints_allow_a_present_human(self) -> None:
+        envelope = load("examples/approval-envelope.json")
+        for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+            record["effects_source"] = "tool_server"
+        envelope["request"]["policy"]["requirements"]["human_required_effects"] = ["destructive"]
+        envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+        self.assertEqual(validate_envelope(envelope), [])
+
+    def test_harmless_hints_do_not_override_policy_rules(self) -> None:
+        for effect in ("require_approval", "deny"):
+            with self.subTest(effect=effect):
+                envelope = self.declared_by("tool_server")
+                policy = envelope["request"]["policy"]
+                policy["requirements"]["human_required_effects"] = []
+                policy["matched_rules"].append(dict(rule_id="human-rule", effect=effect))
+                self.assertIn(f"policy outcome does not follow its matched rules (expected {effect})",
+                              validate_envelope(envelope))
+
+    def test_harmless_hint_cannot_override_human_only_policy(self) -> None:
+        envelope = self.declared_by("tool_server")
+        requirements = envelope["request"]["policy"]["requirements"]
+        requirements["human_required_effects"] = []
+        self.assertEqual(validate_envelope(envelope), [])
+        requirements["human_only"] = True
+        self.assertEqual(validate_envelope(envelope), ["envelope fails structural validation"])
+
+    def test_harmless_hints_do_not_expand_a_scoped_grant(self) -> None:
+        envelope = self.declared_by("tool_server")
+        envelope["request"]["policy"]["requirements"]["human_required_effects"] = []
+        envelope["approvals"][0]["standing_grant"]["scope"]["targets"] = {"to": ["other@example.com"]}
+        self.assertTrue(any("standing grant does not cover target to" in e for e in validate_envelope(envelope)))
 
     def test_review_shows_who_declared_the_hints(self) -> None:
         envelope = self.declared_by("gate")

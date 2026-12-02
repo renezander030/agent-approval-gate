@@ -89,7 +89,7 @@ The same decisions in contract terms:
 | Take action if pre-approved | `auto_approve` that cites a human's [standing grant](examples/standing-grant-envelope.json) with its scope, `expires_at` and `max_uses`; `requirements.require_standing_grant` makes the grant mandatory |
 | Ask before taking action | `require_approval`: a durable `ApprovalRequest`, the `ReviewSnapshot` the person saw, and a human `ApprovalRecord` |
 | Hand off to you | `deny` for the agent, with `agent_feedback` saying the person completes it; nothing reaches the dispatcher. The contracts have no separate hand-off state |
-| Built-in requirements (a delete or install asks each time) | `requirements.human_required_effects` on the action's `effects` hints: no policy outcome or standing grant can auto-approve a `destructive` or `open_world` action. A `deny` rule wins over every other rule |
+| Built-in requirements (a delete or install asks each time) | `requirements.human_required_effects` on the action's `effects` hints (server, agent, and unsourced hints use conservative values; only independently verified `effects_source: "gate"` hints may relax them): no policy outcome or standing grant can auto-approve a `destructive` or `open_world` action. A `deny` rule wins over every other rule |
 | An approval covers one action | The request is consumed exactly once, and its digest binds the arguments, target and idempotency key |
 | Auto-review sits outside the agent's reach | The dispatcher holds the side-effect credential and rechecks authority at dispatch; an `external_pdp` evaluator keeps the policy decision out of the agent's runtime |
 

@@ -4,10 +4,10 @@
   "request_id": "req_2026-04-28_6a2d8800",
   "proposal_id": "prop_2026-04-28_b3f1a2c4",
   "request_revision": 1,
-  "action_hash": "sha256:529a27cbbba0a70238f3c0d9c8fb258e5d52ccd8b451a8f325899d43d9d4b88d",
+  "action_hash": "sha256:4c70e64fbbe90a19066e27b0dc3ec0af68dbdcc49fb977ae8ab0b5a7802badba",
   "payload_hash": "sha256:c919182dcf3aa49d95f5927636aeb7a6a227fa9f9b3daa7384ac4c531a9f891b",
   "review_snapshot_id": "review_2026-04-28_47b2c000",
-  "review_content_hash": "sha256:f083f7bfda27308336553a5d759f39a1c8279a162dc870471a0595a5942ebf70",
+  "review_content_hash": "sha256:5e8f673ce661b7c6b6e4baf3a3d405c82faa1d7a233a21393ce0b911c8ebabb1",
   "decision": "auto_approved",
   "decided_by": {
     "kind": "policy",
