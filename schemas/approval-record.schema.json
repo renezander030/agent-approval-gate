@@ -138,6 +138,16 @@
         "max_uses": {"type": "integer", "minimum": 1, "maximum": 10000}
       }
     },
+    "lifted_rejection": {
+      "description": "An earlier human rejection of this same action that this human approval explicitly lifts. Until a human lifts it, the rejection stays final: no auto approval, standing grant or policy outcome may approve that tenant, action type and payload again.",
+      "type": "object",
+      "required": ["request_id", "approval_id"],
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {"$ref": "common.schema.json#/$defs/identifier"},
+        "approval_id": {"$ref": "common.schema.json#/$defs/identifier"}
+      }
+    },
     "rejection_settlement": {
       "type": "object",
       "required": ["state"],
@@ -192,6 +202,10 @@
     {
       "if": {"required": ["standing_grant"]},
       "then": {"properties": {"decision": {"const": "auto_approved"}}}
+    },
+    {
+      "if": {"required": ["lifted_rejection"]},
+      "then": {"properties": {"decision": {"const": "approved"}}}
     },
     {
       "if": {
