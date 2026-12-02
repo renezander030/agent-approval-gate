@@ -2132,8 +2132,9 @@ def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
 
     Every auto approval, under a standing grant or a bare auto_approve policy outcome, is
     refused for a tenant, action type and payload a human rejected earlier in another
-    lifecycle. A later human approval of that same action that names the rejection in
-    `lifted_rejection` lifts it from its own decision onward; nothing else does.
+    lifecycle. A strictly later human approval of that same action that names a human
+    rejection in the set in `lifted_rejection` lifts it from its own decision onward;
+    nothing else does.
     """
     errors: list[str] = []
     rejections: dict[str, tuple[int, tuple[str, str, str], datetime]] = {}
@@ -2151,6 +2152,7 @@ def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
                 continue
             label = f"approval {approval['approval_id']} lifts rejection {lifted['approval_id']}"
             if lifted["approval_id"] not in rejections:
+                errors.append(f"envelope {index}: {label}, which names no human rejection in the set")
                 continue
             source, rejected_action, rejected_at = rejections[lifted["approval_id"]]
             prefix = f"envelopes {source} and {index}: {label}"
@@ -2158,8 +2160,8 @@ def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
                 errors.append(f"{prefix}, which belongs to another request")
             elif rejected_action != action:
                 errors.append(f"{prefix}, which rejected another action")
-            elif parse_time(approval["decided_at"]) < rejected_at:
-                errors.append(f"{prefix} before it was made")
+            elif parse_time(approval["decided_at"]) <= rejected_at:
+                errors.append(f"{prefix} no later than it was made")
             elif approval["decision"] == "approved" and approval["decided_by"]["kind"] == "human":
                 lifts.setdefault(lifted["approval_id"], []).append(parse_time(approval["decided_at"]))
     for index, envelope in enumerate(envelopes):
@@ -2171,7 +2173,7 @@ def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
             for rejection_id, (source, rejected_action, rejected_at) in rejections.items():
                 if source == index or rejected_action != action or decided_at < rejected_at:
                     continue
-                if any(rejected_at <= lifted_at <= decided_at for lifted_at in lifts.get(rejection_id, [])):
+                if any(rejected_at < lifted_at <= decided_at for lifted_at in lifts.get(rejection_id, [])):
                     continue
                 errors.append(
                     f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"

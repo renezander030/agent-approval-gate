@@ -17,8 +17,9 @@
 
 ### Changed
 
-- A set of envelopes refuses a lift on any other decision, a lift of its own request,
-  of another action or another request, or one decided before the rejection, and
+- A lift is refused on any other decision and when it names its own request. A set of
+  envelopes refuses a lift that names no human rejection in the set, one of another
+  action or another request, and one decided at or before the rejection.
   `docs/contracts.md` documents the final-rejection rule.
 
 ## 3.5.0

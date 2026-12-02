@@ -124,8 +124,28 @@ class LiftedRejectionTests(unittest.TestCase):
         rejected = earlier_lifecycle(load("examples/rejected-envelope.json"))
         lifting = lift(earlier_lifecycle(load("examples/approval-envelope.json"), days=2), rejected)
         errors = collection_errors([rejected, lifting, self.granted])
-        self.assertTrue(any("before it was made" in error for error in errors), errors)
+        self.assertTrue(any("no later than it was made" in error for error in errors), errors)
         self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_at_the_rejections_own_instant_is_refused(self) -> None:
+        lifting = deepcopy(self.lifting)
+        lifting["approvals"][0]["decided_at"] = self.rejected["approvals"][0]["decided_at"]
+        errors = collection_errors([self.rejected, rebind_approval(lifting), self.granted])
+        self.assertTrue(any("no later than it was made" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_naming_an_unknown_rejection_is_refused(self) -> None:
+        lifting = deepcopy(self.lifting)
+        lifting["approvals"][0]["lifted_rejection"]["approval_id"] = "approval_2026-04-26_misspelt"
+        errors = collection_errors([self.rejected, rebind_approval(lifting), self.granted])
+        self.assertTrue(any("names no human rejection in the set" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_naming_a_non_rejection_is_refused(self) -> None:
+        approved = earlier_lifecycle(load("examples/approval-envelope.json"), days=2)
+        lifting = lift(earlier_lifecycle(load("examples/approval-envelope.json")), approved)
+        errors = collection_errors([approved, lifting])
+        self.assertTrue(any("names no human rejection in the set" in error for error in errors), errors)
 
     def test_lift_cannot_name_its_own_request(self) -> None:
         lifting = lift(self.lifting, self.lifting)

@@ -259,9 +259,11 @@ the same exact action carries `lifted_rejection` with the rejected request's
 `request_id` and the rejecting `approval_id`. From that approval's decision onward,
 auto approvals of the action are judged by their grant again; an auto approval decided
 before the lift still fails. A plain human approval of the action covers that one
-action and lifts nothing. The validator refuses a lift on any other decision, a lift
-naming its own request, a lift of a rejection of another action or another request, and
-a lift decided before the rejection. A new rejection after a lift is final again.
+action and lifts nothing. The validator refuses a lift on any other decision and a lift
+naming its own request. Across a set it refuses a lift that names no human rejection in
+the set, a lift of a rejection of another action or another request, and a lift decided
+at or before the rejection: a lift is strictly later. Validate a lift together with the
+lifecycle it lifts. A new rejection after a lift is final again.
 
 ### Target preconditions
 
