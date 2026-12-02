@@ -811,7 +811,7 @@ def effect_errors(
 ) -> list[str]:
     """Effect hints are shown to the approver as proposed, and chosen effects need a human.
 
-    Hints an untrusted tool server or agent declared never relax a human requirement:
+    Hints with tool server, agent, or absent provenance never relax a human requirement:
     each one takes its conservative value when deciding whether a human is required.
     """
     errors: list[str] = []
@@ -820,7 +820,7 @@ def effect_errors(
     for snapshot in review_snapshots:
         if snapshot["content"].get("effects") != declared or snapshot["content"].get("effects_source") != source:
             errors.append(f"review snapshot {snapshot['snapshot_id']} changes the effect hints")
-    trusted = declared if source in (None, "gate") else None
+    trusted = declared if source == "gate" else None
     hints = {**EFFECT_DEFAULTS, **(trusted or {})}
     required = request["policy"]["requirements"].get("human_required_effects", [])
     fired = [name for name in required if hints[EFFECT_TRIGGERS[name][0]] == EFFECT_TRIGGERS[name][1]]

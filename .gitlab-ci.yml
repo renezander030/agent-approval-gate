@@ -1,0 +1,29 @@
+# Every merge request runs the tests
+
+default:
+  timeout: 10 minutes
+  before_script:
+    - python3 -m venv .venv
+    - . .venv/bin/activate
+
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+contracts:
+  script:
+    - python3 -m pip install --requirement requirements-dev.txt
+    - python3 -m compileall -q scripts integrations tests
+    - git diff --check
+    - python3 scripts/generate_examples.py
+    - git diff --exit-code -- examples
+    - python3 -m unittest discover -s tests -v
+    - >-
+      python3 scripts/validate_contracts.py --format github
+      --envelope examples/approval-envelope.json
+      --record approval-record examples/webauthn-approval-record.json
+      --record approval-record examples/permission-protocol-approval-record.json
+      --record resolution-record examples/resolution-record.json
+      --audit-events examples/audit-events.json
+      --audit-snapshot examples/audit-snapshot.json

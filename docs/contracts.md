@@ -216,6 +216,13 @@ hashed action, and every review snapshot shows them unchanged. A hint that is no
 declared takes the conservative value: not read-only, destructive, not idempotent,
 open-world. An action cannot be both read-only and destructive.
 
+Only `effects_source: "gate"` marks hints the gate independently verified. Server
+annotations (including MCP `readOnlyHint`, `destructiveHint`, `idempotentHint`, and
+`openWorldHint`) must be recorded as `tool_server`, never promoted to `gate` on the
+server's assertion. Agent hints and hints without a source are also untrusted and
+use conservative values for approval decisions. They can tighten requirements but
+cannot waive a human, override a policy rule, or expand a scoped grant.
+
 `requirements.human_required_effects` names effects that need a human: `destructive`
 and `open_world` fire on a true hint, `not_idempotent` and `not_read_only` on a false
 one. When one fires, the outcome cannot be `auto_approve` and every approving
