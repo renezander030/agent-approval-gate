@@ -15,7 +15,7 @@ contracts:
   script:
     - python3 -m pip install --requirement requirements-dev.txt
     - python3 -m compileall -q scripts integrations tests
-    - git diff --check
+    - sh scripts/check_whitespace.sh
     - python3 scripts/generate_examples.py
     - git diff --exit-code -- examples
     - python3 -m unittest discover -s tests -v
