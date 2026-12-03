@@ -13,7 +13,10 @@ else
     git fetch --no-tags origin "+refs/heads/$target_branch:$target_ref"
 fi
 
-if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ]; then
+# Branch pipelines also need the whole feature diff, including a first push
+# whose CI_COMMIT_BEFORE_SHA is all zeros.
+if [ -n "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ] || \
+    [ "${CI_COMMIT_BRANCH:-$target_branch}" != "$target_branch" ]; then
     base=$(git merge-base HEAD "$target_ref")
 elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] && \
     [ "$CI_COMMIT_BEFORE_SHA" != 0000000000000000000000000000000000000000 ]; then
