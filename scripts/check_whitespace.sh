@@ -22,13 +22,19 @@ elif [ -n "${CI_COMMIT_BEFORE_SHA:-}" ] && \
     [ "$CI_COMMIT_BEFORE_SHA" != 0000000000000000000000000000000000000000 ]; then
     base=$CI_COMMIT_BEFORE_SHA
     if ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-        git fetch --no-tags origin "$base"
+        if ! git fetch --no-tags origin "$base" || \
+            ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            # A force-push may remove the old tip. Check the entire current
+            # tree rather than skipping earlier commits in the new history.
+            echo "Previous commit unavailable; checking all tracked content." >&2
+            base=$(git hash-object -w -t tree /dev/null)
+        fi
     fi
 elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
     base=$(git rev-parse HEAD^)
 else
     # The first commit has no parent; compare it with an empty tree.
-    base=$(git hash-object -t tree /dev/null)
+    base=$(git hash-object -w -t tree /dev/null)
 fi
 
 git diff --check "$base" HEAD

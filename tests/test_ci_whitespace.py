@@ -12,6 +12,18 @@ CHECK = Path(__file__).resolve().parents[1] / "scripts" / "check_whitespace.sh"
 
 class CommittedWhitespaceTests(unittest.TestCase):
     def test_first_push_checks_earlier_commits(self):
+        self.check_committed_range("feature")
+
+    def test_merge_request_checks_earlier_commits(self):
+        self.check_committed_range("merge_request")
+
+    def test_default_branch_checks_all_commits_in_push(self):
+        self.check_committed_range("default")
+
+    def test_default_branch_with_unfetchable_previous_commit(self):
+        self.check_committed_range("missing_previous")
+
+    def check_committed_range(self, mode):
         for faulty in (False, True):
             with self.subTest(faulty=faulty), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
@@ -38,17 +50,32 @@ class CommittedWhitespaceTests(unittest.TestCase):
 
                 git("init", "-b", "main")
                 commit("base.txt", "base\n")
-                git("switch", "-c", "feature")
+                before = git("rev-parse", "HEAD").stdout.strip()
+                if mode == "merge_request":
+                    # The MR target differs from main and already contains
+                    # whitespace that the feature does not introduce.
+                    git("switch", "-c", "release")
+                    commit("target-only.txt", "pre-existing whitespace   \n")
+                branch = "main" if mode in ("default", "missing_previous") else "feature"
+                if branch == "feature":
+                    git("switch", "-c", branch)
                 commit("earlier.txt", "earlier change   \n" if faulty else "earlier change\n")
                 commit("later.txt", "clean final commit\n")
                 clone = root / "clone"
-                git("clone", "--no-local", "--depth", "1", "--branch", "feature",
+                git("clone", "--no-local", "--depth", "1", "--branch", branch,
                     str(source), str(clone))
                 env.update(
                     CI_DEFAULT_BRANCH="main",
-                    CI_COMMIT_BRANCH="feature",
+                    CI_COMMIT_BRANCH=branch,
                     CI_COMMIT_BEFORE_SHA="0" * 40,
                 )
+                if mode == "merge_request":
+                    env["CI_MERGE_REQUEST_TARGET_BRANCH_NAME"] = "release"
+                elif mode == "default":
+                    env["CI_COMMIT_BEFORE_SHA"] = before
+                elif mode == "missing_previous":
+                    # Simulate the old tip having been pruned after a force-push.
+                    env["CI_COMMIT_BEFORE_SHA"] = "1" * 40
                 result = subprocess.run(
                     ["sh", str(CHECK)], cwd=clone, env=env,
                     capture_output=True, text=True,
