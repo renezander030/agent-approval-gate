@@ -125,3 +125,23 @@ class AuditEventSelfProofTests(unittest.TestCase):
         self.assertTrue(any("previous_event_hash" in x for x in record_errors("audit-event", self.record)))
 
 
+class DispatchSelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/dispatch-record.json")
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("dispatch-record", self.record), [])
+
+    def test_attempt_cannot_exceed_ceiling(self):
+        self.record.update(attempt=2, max_attempts=1)
+        self.assertTrue(any("exceeds max_attempts" in x for x in record_errors("dispatch-record", self.record)))
+
+    def test_completion_cannot_precede_start(self):
+        self.record["completed_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(any("completed before it started" in x for x in record_errors("dispatch-record", self.record)))
+
+    def test_recording_cannot_precede_completion(self):
+        self.record["recorded_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(any("recorded too early" in x for x in record_errors("dispatch-record", self.record)))
+
+

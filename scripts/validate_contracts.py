@@ -2059,13 +2059,30 @@ def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
     return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
 
 
+def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
+    """One attempt's local chronology, ceiling and execution-grant binding."""
+    errors = execution_grant_errors(dispatch)
+    label = f"dispatch {dispatch['dispatch_id']}"
+    if dispatch["attempt"] > dispatch["max_attempts"]:
+        errors.append(f"{label} exceeds max_attempts")
+    if dispatch["retry_allowed"] and dispatch["attempt"] >= dispatch["max_attempts"]:
+        errors.append("dispatch at attempt ceiling cannot allow retry")
+    started_at = parse_time(dispatch["started_at"])
+    completed_at = parse_time(dispatch["completed_at"]) if dispatch.get("completed_at") else None
+    if completed_at and completed_at < started_at:
+        errors.append(f"{label} completed before it started")
+    if parse_time(dispatch["recorded_at"]) < (completed_at or started_at):
+        errors.append(f"{label} was recorded too early")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "dispatch-record": dispatch_record_errors,
     "audit-event": audit_event_record_errors,
     "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
-    "dispatch-record": execution_grant_errors,
     "approval-policy": policy_snapshot_errors,
     "approval-request": lambda record: (
         policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check standalone dispatch completion and recording times, attempt ceilings and retry permission alongside execution-grant integrity.
+
 - Verify standalone audit-event hashes and recording chronology; full linkage still requires an export.
 
 - Verify standalone authority digests, validity windows, subject coverage and status consistency.
