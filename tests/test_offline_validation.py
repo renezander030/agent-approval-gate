@@ -84,3 +84,24 @@ class CaptureBoundaryTests(unittest.TestCase):
         self.assertIn("envelope capture predates a contained record", validate_envelope(envelope))
 
 
+class AuthoritySelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/authority-snapshot.json")
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("authority-snapshot", self.record), [])
+
+    def test_subject_tampering_breaks_digest(self):
+        self.record["subjects"][0]["revision"] = "changed"
+        self.assertTrue(any("digest mismatch" in x for x in record_errors("authority-snapshot", self.record)))
+
+    def test_expiry_precedes_check(self):
+        self.record["valid_until"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(any("expires before its check" in x for x in record_errors("authority-snapshot", self.record)))
+
+    def test_inactive_subject_cannot_appear_active(self):
+        self.record["subjects"][0]["status"] = "unknown"
+        self.record["authority_digest"] = digest(self.record["subjects"])
+        self.assertTrue(any("inactive authority" in x for x in record_errors("authority-snapshot", self.record)))
+
+

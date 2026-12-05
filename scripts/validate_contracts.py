@@ -1613,32 +1613,11 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("authority snapshots reuse authority_snapshot_id")
     for authority in authority_snapshots:
         authority_id = authority["authority_snapshot_id"]
-        if authority["authority_digest"] != digest(authority["subjects"]):
-            errors.append(f"authority snapshot {authority_id} digest mismatch")
+        errors.extend(authority_record_errors(authority))
         if authority["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"authority snapshot {authority_id} points at another proposal")
         if authority["request_id"] != request["request_id"]:
             errors.append(f"authority snapshot {authority_id} points at another request")
-        checked_at = parse_time(authority["checked_at"])
-        if "valid_until" in authority:
-            if parse_time(authority["valid_until"]) < checked_at:
-                errors.append(f"authority snapshot {authority_id} expires before its check")
-        if authority["status"] == "active":
-            if any(subject["status"] != "active" for subject in authority["subjects"]):
-                errors.append(
-                    f"authority snapshot {authority_id} is active but contains inactive authority"
-                )
-        elif not any(
-            subject["status"] == authority["status"]
-            for subject in authority["subjects"]
-        ):
-            errors.append(
-                f"authority snapshot {authority_id} status lacks a matching subject"
-            )
-        required_subjects = {"approver", "policy", "workspace", "dispatcher"}
-        present_subjects = {subject["kind"] for subject in authority["subjects"]}
-        if not required_subjects.issubset(present_subjects):
-            errors.append(f"authority snapshot {authority_id} is incomplete")
         active_approvers = {
             subject["identifier"]
             for subject in authority["subjects"]
@@ -2046,8 +2025,38 @@ def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
     return errors
 
 
+def authority_record_errors(authority: dict[str, Any]) -> list[str]:
+    """The digest, validity window and subjects a standalone authority snapshot can prove."""
+    errors: list[str] = []
+    authority_id = authority["authority_snapshot_id"]
+    if authority["authority_digest"] != digest(authority["subjects"]):
+        errors.append(f"authority snapshot {authority_id} digest mismatch")
+    checked_at = parse_time(authority["checked_at"])
+    if "valid_until" in authority:
+        if parse_time(authority["valid_until"]) < checked_at:
+            errors.append(f"authority snapshot {authority_id} expires before its check")
+    if authority["status"] == "active":
+        if any(subject["status"] != "active" for subject in authority["subjects"]):
+            errors.append(
+                f"authority snapshot {authority_id} is active but contains inactive authority"
+            )
+    elif not any(
+        subject["status"] == authority["status"]
+        for subject in authority["subjects"]
+    ):
+        errors.append(
+            f"authority snapshot {authority_id} status lacks a matching subject"
+        )
+    required_subjects = {"approver", "policy", "workspace", "dispatcher"}
+    present_subjects = {subject["kind"] for subject in authority["subjects"]}
+    if not required_subjects.issubset(present_subjects):
+        errors.append(f"authority snapshot {authority_id} is incomplete")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
     "dispatch-record": execution_grant_errors,
