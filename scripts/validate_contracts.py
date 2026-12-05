@@ -1807,6 +1807,14 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("consumption decision is not in the initial dispatch approval set")
     errors.extend(dispatch_history_errors(dispatches, request))
     captured_at = parse_time(envelope["captured_at"])
+    request_times = ("requested_at", "terminal_at", "consumed_at")
+    delivery_times = ("last_attempt_at", "acknowledged_at")
+    observed_times = [request[field] for field in request_times if field in request]
+    observed_times.extend(resolution["delivery"][field]
+                          for resolution in resolutions for field in delivery_times
+                          if field in resolution["delivery"])
+    if any(parse_time(value) > captured_at for value in observed_times):
+        errors.append("envelope capture predates a contained record")
     for records, fields in ((validations, ("validated_at",)), (review_snapshots, ("rendered_at",)),
                            (approvals, ("recorded_at",)), (resolutions, ("emitted_at",)),
                            (authority_snapshots, ("checked_at",)), (dispatches, ("recorded_at",)),

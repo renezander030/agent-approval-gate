@@ -64,3 +64,23 @@ class CollectionRecordIdentityTests(unittest.TestCase):
         self.assertEqual(collection_errors([first, earlier_lifecycle(first)]), [])
 
 
+class CaptureBoundaryTests(unittest.TestCase):
+    def test_delivery_cannot_postdate_capture(self):
+        envelope = load("examples/approval-envelope.json")
+        delivery = envelope["resolutions"][0]["delivery"]
+        delivery.update(last_attempt_at="2026-04-29T00:00:00Z", status="delivered")
+        delivery.pop("acknowledged_at", None)
+        self.assertIn("envelope capture predates a contained record", validate_envelope(envelope))
+
+    def test_acknowledgement_cannot_postdate_capture(self):
+        envelope = load("examples/approval-envelope.json")
+        envelope["resolutions"][0]["delivery"].update(
+            status="acknowledged", acknowledged_at="2026-04-29T00:00:00Z")
+        self.assertIn("envelope capture predates a contained record", validate_envelope(envelope))
+
+    def test_terminal_state_cannot_postdate_capture(self):
+        envelope = load("examples/expired-envelope.json")
+        envelope["request"]["terminal_at"] = "2026-04-29T00:00:00Z"
+        self.assertIn("envelope capture predates a contained record", validate_envelope(envelope))
+
+
