@@ -105,3 +105,23 @@ class AuthoritySelfProofTests(unittest.TestCase):
         self.assertTrue(any("inactive authority" in x for x in record_errors("authority-snapshot", self.record)))
 
 
+class AuditEventSelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/audit-events.json")[0]
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("audit-event", self.record), [])
+
+    def test_hash_tampering_is_rejected(self):
+        self.record["event_hash"] = "sha256:" + "0" * 64
+        self.assertTrue(any("hash mismatch" in x for x in record_errors("audit-event", self.record)))
+
+    def test_backdated_recording_is_rejected(self):
+        self.record["recorded_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(any("recorded before it occurred" in x for x in record_errors("audit-event", self.record)))
+
+    def test_first_event_cannot_cite_predecessor(self):
+        self.record["previous_event_hash"] = "sha256:" + "0" * 64
+        self.assertTrue(any("previous_event_hash" in x for x in record_errors("audit-event", self.record)))
+
+

@@ -2054,8 +2054,14 @@ def authority_record_errors(authority: dict[str, Any]) -> list[str]:
     return errors
 
 
+def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
+    """One event can prove its hash, recording time and local predecessor shape."""
+    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "audit-event": audit_event_record_errors,
     "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,

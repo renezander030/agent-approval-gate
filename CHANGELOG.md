@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Verify standalone audit-event hashes and recording chronology; full linkage still requires an export.
+
 - Verify standalone authority digests, validity windows, subject coverage and status consistency.
 
 - Refuse envelopes containing request transitions, delivery attempts or acknowledgements dated after capture.
