@@ -2076,8 +2076,22 @@ def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
     return errors
 
 
+def resolution_record_errors(resolution: dict[str, Any]) -> list[str]:
+    """A durable receipt's delivery cannot precede emission or acknowledgement."""
+    errors: list[str] = []
+    label = f"resolution {resolution['resolution_id']}"
+    delivery = resolution["delivery"]
+    last_attempt_at = parse_time(delivery["last_attempt_at"])
+    if last_attempt_at < parse_time(resolution["emitted_at"]):
+        errors.append(f"{label} was delivered before it was emitted")
+    if "acknowledged_at" in delivery and parse_time(delivery["acknowledged_at"]) < last_attempt_at:
+        errors.append(f"{label} was acknowledged before delivery")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "resolution-record": resolution_record_errors,
     "dispatch-record": dispatch_record_errors,
     "audit-event": audit_event_record_errors,
     "authority-snapshot": authority_record_errors,

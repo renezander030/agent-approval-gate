@@ -145,3 +145,19 @@ class DispatchSelfProofTests(unittest.TestCase):
         self.assertTrue(any("recorded too early" in x for x in record_errors("dispatch-record", self.record)))
 
 
+class ResolutionSelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/resolution-record.json")
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("resolution-record", self.record), [])
+
+    def test_delivery_cannot_precede_emission(self):
+        self.record["emitted_at"] = "2026-04-29T00:00:00Z"
+        self.assertTrue(any("delivered before it was emitted" in x for x in record_errors("resolution-record", self.record)))
+
+    def test_acknowledgement_cannot_precede_delivery(self):
+        self.record["delivery"].update(status="acknowledged", acknowledged_at="2026-04-27T00:00:00Z")
+        self.assertTrue(any("acknowledged before delivery" in x for x in record_errors("resolution-record", self.record)))
+
+

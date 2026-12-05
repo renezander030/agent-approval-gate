@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check standalone resolution delivery and acknowledgement chronology before a receipt is composed into an envelope.
+
 - Check standalone dispatch completion and recording times, attempt ceilings and retry permission alongside execution-grant integrity.
 
 - Verify standalone audit-event hashes and recording chronology; full linkage still requires an export.
