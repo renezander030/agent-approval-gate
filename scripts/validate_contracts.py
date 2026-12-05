@@ -1302,8 +1302,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     proposal_expires_at = parse_time(proposal["expires_at"])
     requested_at = parse_time(request["requested_at"])
     request_expires_at = parse_time(request["expires_at"])
-    if not created_at < proposal_expires_at:
-        errors.append("proposal expires_at must be after created_at")
     if requested_at < created_at:
         errors.append("request predates the proposed action")
     if not requested_at < request_expires_at:
@@ -1314,29 +1312,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("policy evaluation occurred after the approval request")
     errors.extend(review_window_errors(request))
 
-    delegation_chain = proposal["delegation_chain"]
-    delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
-    if len(delegation_call_ids) != len(set(delegation_call_ids)):
-        errors.append("delegation chain reuses a call_id")
-    for index, hop in enumerate(delegation_chain):
-        if index == 0 and "parent_call_id" in hop:
-            errors.append("root delegation hop cannot have parent_call_id")
-        if index > 0 and hop.get("parent_call_id") != delegation_chain[index - 1]["call_id"]:
-            errors.append("delegation chain parent_call_id linkage is broken")
-        if index > 0 and parse_time(hop["delegated_at"]) < parse_time(
-            delegation_chain[index - 1]["delegated_at"]
-        ):
-            errors.append("delegation chain times are not monotonic")
-        if parse_time(hop["delegated_at"]) > created_at:
-            errors.append("delegation occurred after the proposal was created")
-    terminal_hop = delegation_chain[-1]
-    if terminal_hop["call_id"] != proposal["call_id"]:
-        errors.append("terminal delegation hop does not match proposal call_id")
-    if terminal_hop["agent"] != proposal["agent"]:
-        errors.append("terminal delegation hop does not match proposal agent")
-    expected_parent = terminal_hop.get("parent_call_id")
-    if proposal.get("parent_call_id") != expected_parent:
-        errors.append("proposal parent_call_id does not match delegation chain")
+    errors.extend(proposal_record_errors(proposal))
 
     validation_by_id = {item["validation_id"]: item for item in validations}
     if len(validation_by_id) != len(validations):
@@ -2096,8 +2072,42 @@ def audit_snapshot_record_errors(snapshot: dict[str, Any]) -> list[str]:
     return []
 
 
+def proposal_record_errors(proposal: dict[str, Any]) -> list[str]:
+    """A proposal's validity window and delegation provenance without later records."""
+    errors: list[str] = []
+    created_at = parse_time(proposal["created_at"])
+    if not created_at < parse_time(proposal["expires_at"]):
+        errors.append("proposal expires_at must be after created_at")
+    delegation_chain = proposal["delegation_chain"]
+    delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
+    if len(delegation_call_ids) != len(set(delegation_call_ids)):
+        errors.append("delegation chain reuses a call_id")
+    for index, hop in enumerate(delegation_chain):
+        if index == 0 and "parent_call_id" in hop:
+            errors.append("root delegation hop cannot have parent_call_id")
+        if index > 0 and hop.get("parent_call_id") != delegation_chain[index - 1]["call_id"]:
+            errors.append("delegation chain parent_call_id linkage is broken")
+        if index > 0 and parse_time(hop["delegated_at"]) < parse_time(
+            delegation_chain[index - 1]["delegated_at"]
+        ):
+            errors.append("delegation chain times are not monotonic")
+        if parse_time(hop["delegated_at"]) > created_at:
+            errors.append("delegation occurred after the proposal was created")
+    terminal_hop = delegation_chain[-1]
+    if terminal_hop["call_id"] != proposal["call_id"]:
+        errors.append("terminal delegation hop does not match proposal call_id")
+    if terminal_hop["agent"] != proposal["agent"]:
+        errors.append("terminal delegation hop does not match proposal agent")
+    expected_parent = terminal_hop.get("parent_call_id")
+    if proposal.get("parent_call_id") != expected_parent:
+        errors.append("proposal parent_call_id does not match delegation chain")
+
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "proposed-action": proposal_record_errors,
     "audit-snapshot": audit_snapshot_record_errors,
     "resolution-record": resolution_record_errors,
     "dispatch-record": dispatch_record_errors,

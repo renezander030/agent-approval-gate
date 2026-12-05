@@ -181,3 +181,19 @@ class AuditBoundsSelfProofTests(unittest.TestCase):
         self.assertEqual(record_errors("audit-snapshot", self.record), [])
 
 
+class ProposalSelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/email-reply-approval.json")
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("proposed-action", self.record), [])
+
+    def test_expiry_cannot_precede_creation(self):
+        self.record["expires_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(any("expires_at must be after created_at" in x for x in record_errors("proposed-action", self.record)))
+
+    def test_delegation_cannot_postdate_proposal(self):
+        self.record["delegation_chain"][0]["delegated_at"] = "2026-04-29T00:00:00Z"
+        self.assertIn("delegation occurred after the proposal was created", record_errors("proposed-action", self.record))
+
+
