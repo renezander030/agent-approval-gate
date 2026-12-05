@@ -1375,8 +1375,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     if len(snapshot_by_id) != len(review_snapshots):
         errors.append("review snapshots reuse snapshot_id")
     for snapshot in review_snapshots:
-        if snapshot["content_hash"] != digest(snapshot["content"]):
-            errors.append(f"review snapshot {snapshot['snapshot_id']} content_hash mismatch")
+        errors.extend(review_snapshot_errors(snapshot))
         identity = snapshot["content"]["action_identity"]
         if identity["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"review snapshot {snapshot['snapshot_id']} points at another proposal")

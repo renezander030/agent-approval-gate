@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Verify every envelope review snapshot against the digest of its displayed arguments, including JSON boolean/number substitutions.
+
+## Unreleased
+
 ### Fixed
 
 - Treat effect hints without provenance as untrusted, like `tool_server` and `agent`
