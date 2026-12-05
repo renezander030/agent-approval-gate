@@ -2089,8 +2089,16 @@ def resolution_record_errors(resolution: dict[str, Any]) -> list[str]:
     return errors
 
 
+def audit_snapshot_record_errors(snapshot: dict[str, Any]) -> list[str]:
+    """The count must describe a nonempty contiguous sequence range."""
+    if snapshot["entry_count"] != snapshot["last_sequence"] - snapshot["first_sequence"] + 1:
+        return ["audit snapshot entry_count does not match its sequence range"]
+    return []
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "audit-snapshot": audit_snapshot_record_errors,
     "resolution-record": resolution_record_errors,
     "dispatch-record": dispatch_record_errors,
     "audit-event": audit_event_record_errors,

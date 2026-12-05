@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject standalone audit snapshots whose count disagrees with their contiguous sequence range, including reversed bounds.
+
 - Check standalone resolution delivery and acknowledgement chronology before a receipt is composed into an envelope.
 
 - Check standalone dispatch completion and recording times, attempt ceilings and retry permission alongside execution-grant integrity.

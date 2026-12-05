@@ -161,3 +161,23 @@ class ResolutionSelfProofTests(unittest.TestCase):
         self.assertTrue(any("acknowledged before delivery" in x for x in record_errors("resolution-record", self.record)))
 
 
+class AuditBoundsSelfProofTests(unittest.TestCase):
+    def setUp(self):
+        self.record = load("examples/audit-snapshot.json")
+
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("audit-snapshot", self.record), [])
+
+    def test_count_must_match_sequence_range(self):
+        self.record["entry_count"] = 1
+        self.assertTrue(any("sequence range" in x for x in record_errors("audit-snapshot", self.record)))
+
+    def test_reversed_range_is_rejected(self):
+        self.record.update(first_sequence=3, last_sequence=2)
+        self.assertTrue(any("sequence range" in x for x in record_errors("audit-snapshot", self.record)))
+
+    def test_partial_range_is_supported(self):
+        self.record.update(first_sequence=40, last_sequence=42, entry_count=3)
+        self.assertEqual(record_errors("audit-snapshot", self.record), [])
+
+
