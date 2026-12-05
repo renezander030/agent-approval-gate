@@ -30,3 +30,37 @@ class ReviewPayloadProofTests(unittest.TestCase):
                       validate_envelope(envelope))
 
 
+class CollectionRecordIdentityTests(unittest.TestCase):
+    def test_approval_id_cannot_identify_two_lifecycles(self):
+        first = load("examples/approval-envelope.json")
+        second = earlier_lifecycle(first)
+        old = second["approvals"][0]["approval_id"]
+        shared = first["approvals"][0]["approval_id"]
+        second["approvals"][0]["approval_id"] = shared
+        second["request"]["decision_record_id"] = shared
+        second["resolutions"][0]["approval_id"] = shared
+        second["dispatches"][0]["approval_ids"] = [shared]
+        for event in second["audit_events"]:
+            if event["references"].get("approval_id") == old:
+                event["references"]["approval_id"] = shared
+        rebind_approval(second)
+        self.assertEqual(validate_envelope(second), [])
+        self.assertTrue(any("reuse approval_id" in error
+                            for error in collection_errors([first, second])))
+
+    def test_other_record_identities_are_unique_too(self):
+        first = load("examples/approval-envelope.json")
+        for records, key in (("validations", "validation_id"), ("review_snapshots", "snapshot_id"),
+                             ("resolutions", "resolution_id"), ("authority_snapshots", "authority_snapshot_id"),
+                             ("audit_events", "event_id")):
+            with self.subTest(key=key):
+                second = earlier_lifecycle(first)
+                second[records][0][key] = first[records][0][key]
+                self.assertTrue(any(f"reuse {key}" in error
+                                    for error in collection_errors([first, second])))
+
+    def test_independent_lifecycles_keep_their_own_ids(self):
+        first = load("examples/approval-envelope.json")
+        self.assertEqual(collection_errors([first, earlier_lifecycle(first)]), [])
+
+

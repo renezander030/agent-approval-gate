@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject reused approval, validation, review, resolution, authority and audit-event identities across an envelope set.
+
 - Verify every envelope review snapshot against the digest of its displayed arguments, including JSON boolean/number substitutions.
 
 ## Unreleased

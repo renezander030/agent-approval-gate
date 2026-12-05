@@ -2219,6 +2219,8 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     errors: list[str] = []
     seen: dict[str, dict[Any, int]] = {
         "proposal_id": {}, "request_id": {}, "call": {}, "dispatch_id": {}, "audit_stream": {}, "grant_use": {}, "grant_issue": {},
+        "validation_id": {}, "snapshot_id": {}, "approval_id": {}, "resolution_id": {},
+        "authority_snapshot_id": {}, "event_id": {},
     }
     grants: dict[str, tuple[int, str]] = {}
     cited: list[tuple[int, dict[str, Any]]] = []
@@ -2237,6 +2239,13 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
         claim("request_id", request["request_id"], index, "reuse request_id")
         claim("call", (proposal["tenant"], proposal["call_id"]), index, "admit more than one approval request for one call")
         claim("audit_stream", envelope["audit_snapshot"]["stream_id"], index, "share one audit stream")
+        for records, identity in (
+            ("validations", "validation_id"), ("review_snapshots", "snapshot_id"),
+            ("approvals", "approval_id"), ("resolutions", "resolution_id"),
+            ("authority_snapshots", "authority_snapshot_id"), ("audit_events", "event_id"),
+        ):
+            for record in envelope[records]:
+                claim(identity, record[identity], index, f"reuse {identity}")
         for dispatch in envelope["dispatches"]:
             claim("dispatch_id", dispatch["dispatch_id"], index, "reuse dispatch_id")
         for approval in envelope["approvals"]:
