@@ -1568,16 +1568,9 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         if resolution["call_id"] != proposal["call_id"]:
             errors.append(f"resolution {resolution_id} call_id mismatch")
         emitted_at = parse_time(resolution["emitted_at"])
-        last_attempt_at = parse_time(resolution["delivery"]["last_attempt_at"])
         if emitted_at < parse_time(approval["recorded_at"]):
             errors.append(f"resolution {resolution_id} predates its approval record")
-        if last_attempt_at < emitted_at:
-            errors.append(f"resolution {resolution_id} was delivered before it was emitted")
-        if "acknowledged_at" in resolution["delivery"]:
-            if parse_time(resolution["delivery"]["acknowledged_at"]) < last_attempt_at:
-                errors.append(
-                    f"resolution {resolution_id} was acknowledged before delivery"
-                )
+        errors.extend(resolution_record_errors(resolution))
     missing_resolutions = set(approval_by_id) - resolved_approval_ids
     if missing_resolutions:
         errors.append("approval records lack durable resolution receipts")
@@ -1664,10 +1657,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
                 errors.append(f"dispatch {dispatch['dispatch_id']} approval quorum is not satisfied")
         if dispatch["idempotency_key"] != proposal["idempotency_key"]:
             errors.append(f"dispatch {dispatch['dispatch_id']} changed the idempotency key")
-        if dispatch["attempt"] > dispatch["max_attempts"]:
-            errors.append(f"dispatch {dispatch['dispatch_id']} exceeds max_attempts")
         started_at = parse_time(dispatch["started_at"])
-        errors.extend(execution_grant_errors(dispatch))
+        errors.extend(dispatch_record_errors(dispatch))
         if requirements.get("require_execution_grant") and dispatch["status"] in invocation_statuses and "execution_grant" not in dispatch:
             errors.append(f"dispatch {dispatch['dispatch_id']} lacks a required execution grant")
         authority = authority_by_id.get(dispatch.get("authority_snapshot_id"))
@@ -1709,18 +1700,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
                 errors.append(
                     f"dispatch {dispatch['dispatch_id']} authority check predates approval"
                 )
-        completed_at = (
-            parse_time(dispatch["completed_at"])
-            if dispatch.get("completed_at")
-            else None
-        )
-        recorded_at = parse_time(dispatch["recorded_at"])
         if dispatch["status"] in invocation_statuses and started_at >= min(proposal_expires_at, request_expires_at):
             errors.append(f"dispatch {dispatch['dispatch_id']} started after proposal expiry")
-        if completed_at and completed_at < started_at:
-            errors.append(f"dispatch {dispatch['dispatch_id']} completed before it started")
-        if recorded_at < (completed_at or started_at):
-            errors.append(f"dispatch {dispatch['dispatch_id']} was recorded too early")
 
     terminal_at = parse_time(request["terminal_at"]) if "terminal_at" in request else None
     decision_record = approval_by_id.get(request.get("decision_record_id"))
@@ -2031,7 +2012,7 @@ def authority_record_errors(authority: dict[str, Any]) -> list[str]:
 
 
 def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
-    """One event can prove its hash, recording time and local predecessor shape."""
+    """One event can prove its hash and recording time; its schema checks predecessor shape."""
     return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
 
 

@@ -1,8 +1,8 @@
 {
-  "schema_version": "3.5.0",
+  "schema_version": "3.5.1",
   "validation_id": "validation_2026-04-28_841ac000",
   "proposal_id": "prop_2026-04-28_b3f1a2c4",
-  "action_hash": "sha256:1d6327556b319d7817debb4810e6a5af3f2c0fb9d1259e3bba07726dc9e16c40",
+  "action_hash": "sha256:d44f3c2092a6f373d240384c5a74ac69ee4fec297d9c017cb0cde5e9aa370817",
   "validator": {
     "kind": "system",
     "identifier": "approval-validator",

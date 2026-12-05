@@ -26,8 +26,8 @@ class ReviewPayloadProofTests(unittest.TestCase):
             if "review_content_hash" in event["detail"]:
                 event["detail"]["review_content_hash"] = snapshot["content_hash"]
         rebind_approval(envelope)
-        self.assertIn("review snapshot payload_hash does not match the arguments it shows",
-                      validate_envelope(envelope))
+        self.assertTrue(any("payload_hash does not match the arguments it shows" in error
+                            for error in validate_envelope(envelope)))
 
 
 class CollectionRecordIdentityTests(unittest.TestCase):
@@ -195,5 +195,3 @@ class ProposalSelfProofTests(unittest.TestCase):
     def test_delegation_cannot_postdate_proposal(self):
         self.record["delegation_chain"][0]["delegated_at"] = "2026-04-29T00:00:00Z"
         self.assertIn("delegation occurred after the proposal was created", record_errors("proposed-action", self.record))
-
-

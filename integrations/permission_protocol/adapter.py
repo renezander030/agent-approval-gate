@@ -27,7 +27,7 @@ import rfc8785
 
 DEFAULT_BASE_URL = "https://app.permissionprotocol.com"
 KEY_SET_PATH = "/.well-known/permission-protocol/keys.json"
-SCHEMA_VERSION = "3.5.0"
+SCHEMA_VERSION = "3.5.1"
 
 
 def digest(value: Any) -> str:

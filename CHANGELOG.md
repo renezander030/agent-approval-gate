@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.5.1 — 2026-12-05
 
 - Check standalone proposal expiry and delegation identity, parent linkage and chronology through the same rules as envelopes.
 
@@ -16,9 +16,9 @@
 
 - Refuse envelopes containing request transitions, delivery attempts or acknowledgements dated after capture.
 
-- Reject reused approval, validation, review, resolution, authority and audit-event identities across an envelope set.
+- Reject reused approval, validation, presentation, resolution, authority and audit-event identities across an envelope set.
 
-- Verify every envelope review snapshot against the digest of its displayed arguments, including JSON boolean/number substitutions.
+- Verify every envelope presentation snapshot against the digest of its displayed arguments, including JSON boolean/number substitutions.
 
 ## Unreleased
 
@@ -359,7 +359,7 @@ and audit export. The new lifecycle records are required in a complete envelope.
 
 ### Changed
 
-- Complete approval envelopes now require validation, review, resolution, authority,
+- Complete approval envelopes now require validation, presentation, resolution, authority,
   and audit snapshot records.
 - Approval requests and records bind the validation result, review snapshot, request
   revision, and reviewed-content hash.

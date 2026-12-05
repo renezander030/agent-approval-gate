@@ -2,8 +2,8 @@
 
 ## Versioning
 
-The release version and every schema's `schema_version` are `3.5.0`. Schema `$id`
-values resolve through the immutable `v3.5.0` tag. A consumer may cache schemas by
+The release version and every schema's `schema_version` are `3.5.1`. Schema `$id`
+values resolve through the immutable `v3.5.1` tag. A consumer may cache schemas by
 `$id`; it must not replace a cached release schema with content from `main`.
 
 - Patch releases may clarify descriptions and add compatible examples or tests.
@@ -601,6 +601,17 @@ an integration can compare the hashes it stores with the reference. A standalone
 the arguments it shows. Exit status is `0` when every input passed, `1` when a
 contract refused an input, and `2` when an input could not be read or parsed.
 
+Standalone records also check invariants they can prove without their lifecycle:
+proposals check expiry and delegation; authority snapshots check their subject digest,
+coverage and validity; dispatches check local timing, attempt limits and execution
+proofs; resolutions check delivery chronology; audit events check their hash and
+recording time; audit snapshots check the arithmetic of their count and sequence
+bounds. Full envelope or audit-export validation remains necessary to prove cross-record
+links, current authority, quorum and a complete hash chain. Envelope capture time bounds
+request transitions and resolution delivery state as well as contained lifecycle records.
+Envelope sets reject reused approval, validation, presentation, resolution, authority and audit
+event identities, since references to those identities must be unambiguous.
+
 An audit export may be a contiguous range. A range that starts after sequence 1 must
 name the preceding event hash, and `--anchor` checks it against the hash you retained
 outside the event store. The snapshot's count, bounds, digest, and terminal hash must
@@ -614,7 +625,7 @@ input file, so failures show on the pull request. The repository's `action.yml` 
 the same checks in GitHub Actions with that format:
 
 ```yaml
-- uses: renezander030/agent-approval-gate@v3.5.0
+- uses: renezander030/agent-approval-gate@v3.5.1
   with:
     envelopes: |
       out/envelope.json

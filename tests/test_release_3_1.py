@@ -264,6 +264,13 @@ def renamed(envelope: dict, suffix: str) -> dict:
     envelope["audit_snapshot"]["stream_id"] += suffix
     for dispatch in envelope["dispatches"]:
         dispatch["dispatch_id"] += suffix
+    for records, identity in (
+        ("validations", "validation_id"), ("review_snapshots", "snapshot_id"),
+        ("approvals", "approval_id"), ("resolutions", "resolution_id"),
+        ("authority_snapshots", "authority_snapshot_id"), ("audit_events", "event_id"),
+    ):
+        for record in envelope[records]:
+            record[identity] += suffix
     return envelope
 
 
