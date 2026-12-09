@@ -811,7 +811,7 @@ def effect_errors(
 ) -> list[str]:
     """Effect hints are shown to the approver as proposed, and chosen effects need a human.
 
-    Hints an untrusted tool server or agent declared never relax a human requirement:
+    Hints with tool server, agent, or absent provenance never relax a human requirement:
     each one takes its conservative value when deciding whether a human is required.
     """
     errors: list[str] = []
@@ -820,7 +820,7 @@ def effect_errors(
     for snapshot in review_snapshots:
         if snapshot["content"].get("effects") != declared or snapshot["content"].get("effects_source") != source:
             errors.append(f"review snapshot {snapshot['snapshot_id']} changes the effect hints")
-    trusted = declared if source in (None, "gate") else None
+    trusted = declared if source == "gate" else None
     hints = {**EFFECT_DEFAULTS, **(trusted or {})}
     required = request["policy"]["requirements"].get("human_required_effects", [])
     fired = [name for name in required if hints[EFFECT_TRIGGERS[name][0]] == EFFECT_TRIGGERS[name][1]]
@@ -980,6 +980,15 @@ def grant_issuance_errors(proposal: dict[str, Any], approvals: list[dict[str, An
         if issued["scope"]["tenant"] != proposal["tenant"]:
             errors.append(f"{label} for another tenant")
     return errors
+
+
+def lifted_rejection_errors(request: dict[str, Any], approvals: list[dict[str, Any]]) -> list[str]:
+    """A lift names a human rejection from an earlier lifecycle, never one of its own request."""
+    return [
+        f"approval {approval['approval_id']} lifts rejection {approval['lifted_rejection']['approval_id']} of its own request"
+        for approval in approvals
+        if approval.get("lifted_rejection", {}).get("request_id") == request["request_id"]
+    ]
 
 
 def revocation_errors(
@@ -1293,8 +1302,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     proposal_expires_at = parse_time(proposal["expires_at"])
     requested_at = parse_time(request["requested_at"])
     request_expires_at = parse_time(request["expires_at"])
-    if not created_at < proposal_expires_at:
-        errors.append("proposal expires_at must be after created_at")
     if requested_at < created_at:
         errors.append("request predates the proposed action")
     if not requested_at < request_expires_at:
@@ -1305,29 +1312,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("policy evaluation occurred after the approval request")
     errors.extend(review_window_errors(request))
 
-    delegation_chain = proposal["delegation_chain"]
-    delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
-    if len(delegation_call_ids) != len(set(delegation_call_ids)):
-        errors.append("delegation chain reuses a call_id")
-    for index, hop in enumerate(delegation_chain):
-        if index == 0 and "parent_call_id" in hop:
-            errors.append("root delegation hop cannot have parent_call_id")
-        if index > 0 and hop.get("parent_call_id") != delegation_chain[index - 1]["call_id"]:
-            errors.append("delegation chain parent_call_id linkage is broken")
-        if index > 0 and parse_time(hop["delegated_at"]) < parse_time(
-            delegation_chain[index - 1]["delegated_at"]
-        ):
-            errors.append("delegation chain times are not monotonic")
-        if parse_time(hop["delegated_at"]) > created_at:
-            errors.append("delegation occurred after the proposal was created")
-    terminal_hop = delegation_chain[-1]
-    if terminal_hop["call_id"] != proposal["call_id"]:
-        errors.append("terminal delegation hop does not match proposal call_id")
-    if terminal_hop["agent"] != proposal["agent"]:
-        errors.append("terminal delegation hop does not match proposal agent")
-    expected_parent = terminal_hop.get("parent_call_id")
-    if proposal.get("parent_call_id") != expected_parent:
-        errors.append("proposal parent_call_id does not match delegation chain")
+    errors.extend(proposal_record_errors(proposal))
 
     validation_by_id = {item["validation_id"]: item for item in validations}
     if len(validation_by_id) != len(validations):
@@ -1366,8 +1351,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     if len(snapshot_by_id) != len(review_snapshots):
         errors.append("review snapshots reuse snapshot_id")
     for snapshot in review_snapshots:
-        if snapshot["content_hash"] != digest(snapshot["content"]):
-            errors.append(f"review snapshot {snapshot['snapshot_id']} content_hash mismatch")
+        errors.extend(review_snapshot_errors(snapshot))
         identity = snapshot["content"]["action_identity"]
         if identity["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"review snapshot {snapshot['snapshot_id']} points at another proposal")
@@ -1493,6 +1477,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     errors.extend(precondition_errors(proposal, review_snapshots, dispatches))
     errors.extend(standing_grant_errors(proposal, request, approvals, schema_files))
     errors.extend(grant_issuance_errors(proposal, approvals))
+    errors.extend(lifted_rejection_errors(request, approvals))
     errors.extend(relay_errors(proposal, request, approvals, events))
     errors.extend(lifecycle_notice_errors(envelope))
     errors.extend(escalation_errors(request, events))
@@ -1583,16 +1568,9 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         if resolution["call_id"] != proposal["call_id"]:
             errors.append(f"resolution {resolution_id} call_id mismatch")
         emitted_at = parse_time(resolution["emitted_at"])
-        last_attempt_at = parse_time(resolution["delivery"]["last_attempt_at"])
         if emitted_at < parse_time(approval["recorded_at"]):
             errors.append(f"resolution {resolution_id} predates its approval record")
-        if last_attempt_at < emitted_at:
-            errors.append(f"resolution {resolution_id} was delivered before it was emitted")
-        if "acknowledged_at" in resolution["delivery"]:
-            if parse_time(resolution["delivery"]["acknowledged_at"]) < last_attempt_at:
-                errors.append(
-                    f"resolution {resolution_id} was acknowledged before delivery"
-                )
+        errors.extend(resolution_record_errors(resolution))
     missing_resolutions = set(approval_by_id) - resolved_approval_ids
     if missing_resolutions:
         errors.append("approval records lack durable resolution receipts")
@@ -1604,32 +1582,11 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         errors.append("authority snapshots reuse authority_snapshot_id")
     for authority in authority_snapshots:
         authority_id = authority["authority_snapshot_id"]
-        if authority["authority_digest"] != digest(authority["subjects"]):
-            errors.append(f"authority snapshot {authority_id} digest mismatch")
+        errors.extend(authority_record_errors(authority))
         if authority["proposal_id"] != proposal["proposal_id"]:
             errors.append(f"authority snapshot {authority_id} points at another proposal")
         if authority["request_id"] != request["request_id"]:
             errors.append(f"authority snapshot {authority_id} points at another request")
-        checked_at = parse_time(authority["checked_at"])
-        if "valid_until" in authority:
-            if parse_time(authority["valid_until"]) < checked_at:
-                errors.append(f"authority snapshot {authority_id} expires before its check")
-        if authority["status"] == "active":
-            if any(subject["status"] != "active" for subject in authority["subjects"]):
-                errors.append(
-                    f"authority snapshot {authority_id} is active but contains inactive authority"
-                )
-        elif not any(
-            subject["status"] == authority["status"]
-            for subject in authority["subjects"]
-        ):
-            errors.append(
-                f"authority snapshot {authority_id} status lacks a matching subject"
-            )
-        required_subjects = {"approver", "policy", "workspace", "dispatcher"}
-        present_subjects = {subject["kind"] for subject in authority["subjects"]}
-        if not required_subjects.issubset(present_subjects):
-            errors.append(f"authority snapshot {authority_id} is incomplete")
         active_approvers = {
             subject["identifier"]
             for subject in authority["subjects"]
@@ -1700,10 +1657,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
                 errors.append(f"dispatch {dispatch['dispatch_id']} approval quorum is not satisfied")
         if dispatch["idempotency_key"] != proposal["idempotency_key"]:
             errors.append(f"dispatch {dispatch['dispatch_id']} changed the idempotency key")
-        if dispatch["attempt"] > dispatch["max_attempts"]:
-            errors.append(f"dispatch {dispatch['dispatch_id']} exceeds max_attempts")
         started_at = parse_time(dispatch["started_at"])
-        errors.extend(execution_grant_errors(dispatch))
+        errors.extend(dispatch_record_errors(dispatch))
         if requirements.get("require_execution_grant") and dispatch["status"] in invocation_statuses and "execution_grant" not in dispatch:
             errors.append(f"dispatch {dispatch['dispatch_id']} lacks a required execution grant")
         authority = authority_by_id.get(dispatch.get("authority_snapshot_id"))
@@ -1745,18 +1700,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
                 errors.append(
                     f"dispatch {dispatch['dispatch_id']} authority check predates approval"
                 )
-        completed_at = (
-            parse_time(dispatch["completed_at"])
-            if dispatch.get("completed_at")
-            else None
-        )
-        recorded_at = parse_time(dispatch["recorded_at"])
         if dispatch["status"] in invocation_statuses and started_at >= min(proposal_expires_at, request_expires_at):
             errors.append(f"dispatch {dispatch['dispatch_id']} started after proposal expiry")
-        if completed_at and completed_at < started_at:
-            errors.append(f"dispatch {dispatch['dispatch_id']} completed before it started")
-        if recorded_at < (completed_at or started_at):
-            errors.append(f"dispatch {dispatch['dispatch_id']} was recorded too early")
 
     terminal_at = parse_time(request["terminal_at"]) if "terminal_at" in request else None
     decision_record = approval_by_id.get(request.get("decision_record_id"))
@@ -1798,6 +1743,14 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("consumption decision is not in the initial dispatch approval set")
     errors.extend(dispatch_history_errors(dispatches, request))
     captured_at = parse_time(envelope["captured_at"])
+    request_times = ("requested_at", "terminal_at", "consumed_at")
+    delivery_times = ("last_attempt_at", "acknowledged_at")
+    observed_times = [request[field] for field in request_times if field in request]
+    observed_times.extend(resolution["delivery"][field]
+                          for resolution in resolutions for field in delivery_times
+                          if field in resolution["delivery"])
+    if any(parse_time(value) > captured_at for value in observed_times):
+        errors.append("envelope capture predates a contained record")
     for records, fields in ((validations, ("validated_at",)), (review_snapshots, ("rendered_at",)),
                            (approvals, ("recorded_at",)), (resolutions, ("emitted_at",)),
                            (authority_snapshots, ("checked_at",)), (dispatches, ("recorded_at",)),
@@ -2029,11 +1982,120 @@ def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
     return errors
 
 
+def authority_record_errors(authority: dict[str, Any]) -> list[str]:
+    """The digest, validity window and subjects a standalone authority snapshot can prove."""
+    errors: list[str] = []
+    authority_id = authority["authority_snapshot_id"]
+    if authority["authority_digest"] != digest(authority["subjects"]):
+        errors.append(f"authority snapshot {authority_id} digest mismatch")
+    checked_at = parse_time(authority["checked_at"])
+    if "valid_until" in authority:
+        if parse_time(authority["valid_until"]) < checked_at:
+            errors.append(f"authority snapshot {authority_id} expires before its check")
+    if authority["status"] == "active":
+        if any(subject["status"] != "active" for subject in authority["subjects"]):
+            errors.append(
+                f"authority snapshot {authority_id} is active but contains inactive authority"
+            )
+    elif not any(
+        subject["status"] == authority["status"]
+        for subject in authority["subjects"]
+    ):
+        errors.append(
+            f"authority snapshot {authority_id} status lacks a matching subject"
+        )
+    required_subjects = {"approver", "policy", "workspace", "dispatcher"}
+    present_subjects = {subject["kind"] for subject in authority["subjects"]}
+    if not required_subjects.issubset(present_subjects):
+        errors.append(f"authority snapshot {authority_id} is incomplete")
+    return errors
+
+
+def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
+    """One event can prove its hash and recording time; its schema checks predecessor shape."""
+    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
+
+
+def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
+    """One attempt's local chronology, ceiling and execution-grant binding."""
+    errors = execution_grant_errors(dispatch)
+    label = f"dispatch {dispatch['dispatch_id']}"
+    if dispatch["attempt"] > dispatch["max_attempts"]:
+        errors.append(f"{label} exceeds max_attempts")
+    if dispatch["retry_allowed"] and dispatch["attempt"] >= dispatch["max_attempts"]:
+        errors.append("dispatch at attempt ceiling cannot allow retry")
+    started_at = parse_time(dispatch["started_at"])
+    completed_at = parse_time(dispatch["completed_at"]) if dispatch.get("completed_at") else None
+    if completed_at and completed_at < started_at:
+        errors.append(f"{label} completed before it started")
+    if parse_time(dispatch["recorded_at"]) < (completed_at or started_at):
+        errors.append(f"{label} was recorded too early")
+    return errors
+
+
+def resolution_record_errors(resolution: dict[str, Any]) -> list[str]:
+    """A durable receipt's delivery cannot precede emission or acknowledgement."""
+    errors: list[str] = []
+    label = f"resolution {resolution['resolution_id']}"
+    delivery = resolution["delivery"]
+    last_attempt_at = parse_time(delivery["last_attempt_at"])
+    if last_attempt_at < parse_time(resolution["emitted_at"]):
+        errors.append(f"{label} was delivered before it was emitted")
+    if "acknowledged_at" in delivery and parse_time(delivery["acknowledged_at"]) < last_attempt_at:
+        errors.append(f"{label} was acknowledged before delivery")
+    return errors
+
+
+def audit_snapshot_record_errors(snapshot: dict[str, Any]) -> list[str]:
+    """The count must describe a nonempty contiguous sequence range."""
+    if snapshot["entry_count"] != snapshot["last_sequence"] - snapshot["first_sequence"] + 1:
+        return ["audit snapshot entry_count does not match its sequence range"]
+    return []
+
+
+def proposal_record_errors(proposal: dict[str, Any]) -> list[str]:
+    """A proposal's validity window and delegation provenance without later records."""
+    errors: list[str] = []
+    created_at = parse_time(proposal["created_at"])
+    if not created_at < parse_time(proposal["expires_at"]):
+        errors.append("proposal expires_at must be after created_at")
+    delegation_chain = proposal["delegation_chain"]
+    delegation_call_ids = [hop["call_id"] for hop in delegation_chain]
+    if len(delegation_call_ids) != len(set(delegation_call_ids)):
+        errors.append("delegation chain reuses a call_id")
+    for index, hop in enumerate(delegation_chain):
+        if index == 0 and "parent_call_id" in hop:
+            errors.append("root delegation hop cannot have parent_call_id")
+        if index > 0 and hop.get("parent_call_id") != delegation_chain[index - 1]["call_id"]:
+            errors.append("delegation chain parent_call_id linkage is broken")
+        if index > 0 and parse_time(hop["delegated_at"]) < parse_time(
+            delegation_chain[index - 1]["delegated_at"]
+        ):
+            errors.append("delegation chain times are not monotonic")
+        if parse_time(hop["delegated_at"]) > created_at:
+            errors.append("delegation occurred after the proposal was created")
+    terminal_hop = delegation_chain[-1]
+    if terminal_hop["call_id"] != proposal["call_id"]:
+        errors.append("terminal delegation hop does not match proposal call_id")
+    if terminal_hop["agent"] != proposal["agent"]:
+        errors.append("terminal delegation hop does not match proposal agent")
+    expected_parent = terminal_hop.get("parent_call_id")
+    if proposal.get("parent_call_id") != expected_parent:
+        errors.append("proposal parent_call_id does not match delegation chain")
+
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "proposed-action": proposal_record_errors,
+    "audit-snapshot": audit_snapshot_record_errors,
+    "resolution-record": resolution_record_errors,
+    "dispatch-record": dispatch_record_errors,
+    "audit-event": audit_event_record_errors,
+    "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
-    "dispatch-record": execution_grant_errors,
     "approval-policy": policy_snapshot_errors,
     "approval-request": lambda record: (
         policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)
@@ -2112,28 +2174,62 @@ def audit_export_errors(
     return errors
 
 
+def exact_action(proposal: dict[str, Any]) -> tuple[str, str, str]:
+    """The tenant, action type and payload a human decision about an action is about."""
+    return (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+
+
 def rejected_action_errors(envelopes: list[dict[str, Any]]) -> list[str]:
-    """An auto approval never overrides a human rejection of the same action in another lifecycle."""
+    """A human rejection of an exact action stays final over every auto approval until a human lifts it.
+
+    Every auto approval, under a standing grant or a bare auto_approve policy outcome, is
+    refused for a tenant, action type and payload a human rejected earlier in another
+    lifecycle. A strictly later human approval of that same action that names a human
+    rejection in the set in `lifted_rejection` lifts it from its own decision onward;
+    nothing else does.
+    """
     errors: list[str] = []
-    rejections: dict[tuple[str, str, str], list[tuple[int, datetime]]] = {}
+    rejections: dict[str, tuple[int, tuple[str, str, str], datetime]] = {}
     for index, envelope in enumerate(envelopes):
-        proposal = envelope["proposal"]
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        action = exact_action(envelope["proposal"])
         for approval in envelope["approvals"]:
             if approval["decision"] == "rejected" and approval["decided_by"]["kind"] == "human":
-                rejections.setdefault(action, []).append((index, parse_time(approval["decided_at"])))
+                rejections.setdefault(approval["approval_id"], (index, action, parse_time(approval["decided_at"])))
+    lifts: dict[str, list[datetime]] = {}
     for index, envelope in enumerate(envelopes):
-        proposal = envelope["proposal"]
-        action = (proposal["tenant"], proposal["action_type"], digest(proposal["payload"]))
+        action = exact_action(envelope["proposal"])
+        for approval in envelope["approvals"]:
+            lifted = approval.get("lifted_rejection")
+            if lifted is None:
+                continue
+            label = f"approval {approval['approval_id']} lifts rejection {lifted['approval_id']}"
+            if lifted["approval_id"] not in rejections:
+                errors.append(f"envelope {index}: {label}, which names no human rejection in the set")
+                continue
+            source, rejected_action, rejected_at = rejections[lifted["approval_id"]]
+            prefix = f"envelopes {source} and {index}: {label}"
+            if envelopes[source]["request"]["request_id"] != lifted["request_id"]:
+                errors.append(f"{prefix}, which belongs to another request")
+            elif rejected_action != action:
+                errors.append(f"{prefix}, which rejected another action")
+            elif parse_time(approval["decided_at"]) <= rejected_at:
+                errors.append(f"{prefix} no later than it was made")
+            elif approval["decision"] == "approved" and approval["decided_by"]["kind"] == "human":
+                lifts.setdefault(lifted["approval_id"], []).append(parse_time(approval["decided_at"]))
+    for index, envelope in enumerate(envelopes):
+        action = exact_action(envelope["proposal"])
         for approval in envelope["approvals"]:
             if approval["decision"] != "auto_approved":
                 continue
             decided_at = parse_time(approval["decided_at"])
-            for source, rejected_at in rejections.get(action, []):
-                if source != index and rejected_at <= decided_at:
-                    errors.append(
-                        f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
-                    )
+            for rejection_id, (source, rejected_action, rejected_at) in rejections.items():
+                if source == index or rejected_action != action or decided_at < rejected_at:
+                    continue
+                if any(rejected_at < lifted_at <= decided_at for lifted_at in lifts.get(rejection_id, [])):
+                    continue
+                errors.append(
+                    f"envelopes {source} and {index}: request {envelope['request']['request_id']} auto approves an action a human rejected"
+                )
     return errors
 
 
@@ -2176,6 +2272,8 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
     errors: list[str] = []
     seen: dict[str, dict[Any, int]] = {
         "proposal_id": {}, "request_id": {}, "call": {}, "dispatch_id": {}, "audit_stream": {}, "grant_use": {}, "grant_issue": {},
+        "validation_id": {}, "snapshot_id": {}, "approval_id": {}, "resolution_id": {},
+        "authority_snapshot_id": {}, "event_id": {},
     }
     grants: dict[str, tuple[int, str]] = {}
     cited: list[tuple[int, dict[str, Any]]] = []
@@ -2194,6 +2292,13 @@ def collection_errors(envelopes: list[dict[str, Any]]) -> list[str]:
         claim("request_id", request["request_id"], index, "reuse request_id")
         claim("call", (proposal["tenant"], proposal["call_id"]), index, "admit more than one approval request for one call")
         claim("audit_stream", envelope["audit_snapshot"]["stream_id"], index, "share one audit stream")
+        for records, identity in (
+            ("validations", "validation_id"), ("review_snapshots", "snapshot_id"),
+            ("approvals", "approval_id"), ("resolutions", "resolution_id"),
+            ("authority_snapshots", "authority_snapshot_id"), ("audit_events", "event_id"),
+        ):
+            for record in envelope[records]:
+                claim(identity, record[identity], index, f"reuse {identity}")
         for dispatch in envelope["dispatches"]:
             claim("dispatch_id", dispatch["dispatch_id"], index, "reuse dispatch_id")
         for approval in envelope["approvals"]:

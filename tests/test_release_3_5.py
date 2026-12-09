@@ -58,17 +58,121 @@ class HumanRejectionIsFinalTests(unittest.TestCase):
         self.assertFalse(any("a human rejected" in error for error in errors), errors)
 
 
+def lift(envelope: dict, rejection: dict) -> dict:
+    """The human approval of this lifecycle, naming an earlier human rejection it lifts."""
+    lifting = deepcopy(envelope)
+    lifting["approvals"][0]["lifted_rejection"] = {
+        "request_id": rejection["request"]["request_id"],
+        "approval_id": rejection["approvals"][0]["approval_id"],
+    }
+    return rebind_approval(lifting)
+
+
+def refuses_rejected(errors: list[str]) -> bool:
+    return any("auto approves an action a human rejected" in error for error in errors)
+
+
+class LiftedRejectionTests(unittest.TestCase):
+    """An exact human rejection stays final over standing grants until a human lifts it."""
+
+    def setUp(self) -> None:
+        self.rejected = earlier_lifecycle(load("examples/rejected-envelope.json"), days=2)
+        self.lifting = lift(earlier_lifecycle(load("examples/approval-envelope.json")), self.rejected)
+        self.granted = load("examples/standing-grant-envelope.json")
+
+    def test_lifting_lifecycle_is_valid_alone(self) -> None:
+        self.assertEqual(validate_envelope(self.lifting), [])
+
+    def test_standing_grant_stays_refused_without_a_lift(self) -> None:
+        self.assertTrue(refuses_rejected(collection_errors([self.rejected, self.granted])))
+
+    def test_a_plain_human_approval_does_not_lift(self) -> None:
+        approved = earlier_lifecycle(load("examples/approval-envelope.json"))
+        self.assertTrue(refuses_rejected(collection_errors([self.rejected, approved, self.granted])))
+
+    def test_lifted_rejection_lets_the_grant_apply_again(self) -> None:
+        self.assertEqual(collection_errors([self.rejected, self.lifting, self.granted]), [])
+
+    def test_auto_approval_before_the_lift_stays_refused(self) -> None:
+        rejected = earlier_lifecycle(load("examples/rejected-envelope.json"))
+        lifting = lift(load("examples/approval-envelope.json"), rejected)
+        errors = collection_errors([rejected, lifting, self.granted])
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_unrelated_request_keeps_its_grant(self) -> None:
+        payload = deepcopy(self.granted["proposal"]["payload"])
+        payload["subject"] = "Re: another question"
+        unrelated = rebind_action(self.granted, "email.send", payload)
+        self.assertFalse(refuses_rejected(collection_errors([self.rejected, unrelated])))
+
+    def test_lift_must_be_for_the_same_action(self) -> None:
+        payload = deepcopy(self.lifting["proposal"]["payload"])
+        payload["subject"] = "Re: another question"
+        other = lift(rebind_action(earlier_lifecycle(load("examples/approval-envelope.json")), "email.send", payload), self.rejected)
+        errors = collection_errors([self.rejected, other, self.granted])
+        self.assertTrue(any("which rejected another action" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_must_name_the_rejections_request(self) -> None:
+        lifting = deepcopy(self.lifting)
+        lifting["approvals"][0]["lifted_rejection"]["request_id"] = "req_2026-04-25_other"
+        errors = collection_errors([self.rejected, rebind_approval(lifting), self.granted])
+        self.assertTrue(any("which belongs to another request" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_cannot_predate_the_rejection(self) -> None:
+        rejected = earlier_lifecycle(load("examples/rejected-envelope.json"))
+        lifting = lift(earlier_lifecycle(load("examples/approval-envelope.json"), days=2), rejected)
+        errors = collection_errors([rejected, lifting, self.granted])
+        self.assertTrue(any("no later than it was made" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_at_the_rejections_own_instant_is_refused(self) -> None:
+        lifting = deepcopy(self.lifting)
+        lifting["approvals"][0]["decided_at"] = self.rejected["approvals"][0]["decided_at"]
+        errors = collection_errors([self.rejected, rebind_approval(lifting), self.granted])
+        self.assertTrue(any("no later than it was made" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_naming_an_unknown_rejection_is_refused(self) -> None:
+        lifting = deepcopy(self.lifting)
+        lifting["approvals"][0]["lifted_rejection"]["approval_id"] = "approval_2026-04-26_misspelt"
+        errors = collection_errors([self.rejected, rebind_approval(lifting), self.granted])
+        self.assertTrue(any("names no human rejection in the set" in error for error in errors), errors)
+        self.assertTrue(refuses_rejected(errors), errors)
+
+    def test_lift_naming_a_non_rejection_is_refused(self) -> None:
+        approved = earlier_lifecycle(load("examples/approval-envelope.json"), days=2)
+        lifting = lift(earlier_lifecycle(load("examples/approval-envelope.json")), approved)
+        errors = collection_errors([approved, lifting])
+        self.assertTrue(any("names no human rejection in the set" in error for error in errors), errors)
+
+    def test_lift_cannot_name_its_own_request(self) -> None:
+        lifting = lift(self.lifting, self.lifting)
+        self.assertTrue(any("of its own request" in error for error in validate_envelope(lifting)))
+
+    def test_only_a_human_approval_lifts(self) -> None:
+        granted = deepcopy(self.granted)
+        granted["approvals"][0]["lifted_rejection"] = {
+            "request_id": self.rejected["request"]["request_id"],
+            "approval_id": self.rejected["approvals"][0]["approval_id"],
+        }
+        self.assertNotEqual(validate_envelope(rebind_approval(granted)), [])
+
+
 class UntrustedEffectHintTests(unittest.TestCase):
     """Effect hints a tool server declared can tighten the gate but never relax it."""
 
     def setUp(self) -> None:
         self.envelope = load("examples/standing-grant-envelope.json")
 
-    def declared_by(self, source: str) -> dict:
+    def declared_by(self, source: str | None) -> dict:
         envelope = deepcopy(self.envelope)
-        envelope["proposal"]["effects_source"] = source
-        for snapshot in envelope["review_snapshots"]:
-            snapshot["content"]["effects_source"] = source
+        for record in (envelope["proposal"], *(s["content"] for s in envelope["review_snapshots"])):
+            if source is None:
+                record.pop("effects_source", None)
+            else:
+                record["effects_source"] = source
         return rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
 
     def test_gate_verified_hints_keep_their_auto_approval(self) -> None:
@@ -76,6 +180,58 @@ class UntrustedEffectHintTests(unittest.TestCase):
 
     def test_tool_server_hints_cannot_waive_a_human(self) -> None:
         self.assertIn("effects destructive cannot be auto approved", validate_envelope(self.declared_by("tool_server")))
+
+    def test_harmless_untrusted_hints_cannot_waive_any_effect_requirement(self) -> None:
+        for source in (None, "tool_server", "agent"):
+            for required in ("destructive", "open_world", "not_idempotent", "not_read_only"):
+                with self.subTest(source=source, required=required):
+                    envelope = self.declared_by(source)
+                    for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+                        record["effects"] = dict(read_only=True, destructive=False, idempotent=True, open_world=False)
+                    envelope["request"]["policy"]["requirements"]["human_required_effects"] = [required]
+                    envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+                    errors = validate_envelope(envelope)
+                    self.assertIn(f"effects {required} cannot be auto approved", errors)
+                    self.assertIn(f"effects {required} require a human approval", errors)
+
+    def test_destructive_server_hint_tightens_auto_approval(self) -> None:
+        envelope = self.declared_by("tool_server")
+        for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+            record["effects"]["destructive"] = True
+        envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+        self.assertIn("effects destructive cannot be auto approved", validate_envelope(envelope))
+
+    def test_untrusted_hints_allow_a_present_human(self) -> None:
+        envelope = load("examples/approval-envelope.json")
+        for record in (envelope["proposal"], envelope["review_snapshots"][0]["content"]):
+            record["effects_source"] = "tool_server"
+        envelope["request"]["policy"]["requirements"]["human_required_effects"] = ["destructive"]
+        envelope = rebind_action(envelope, "email.send", envelope["proposal"]["payload"])
+        self.assertEqual(validate_envelope(envelope), [])
+
+    def test_harmless_hints_do_not_override_policy_rules(self) -> None:
+        for effect in ("require_approval", "deny"):
+            with self.subTest(effect=effect):
+                envelope = self.declared_by("tool_server")
+                policy = envelope["request"]["policy"]
+                policy["requirements"]["human_required_effects"] = []
+                policy["matched_rules"].append(dict(rule_id="human-rule", effect=effect))
+                self.assertIn(f"policy outcome does not follow its matched rules (expected {effect})",
+                              validate_envelope(envelope))
+
+    def test_harmless_hint_cannot_override_human_only_policy(self) -> None:
+        envelope = self.declared_by("tool_server")
+        requirements = envelope["request"]["policy"]["requirements"]
+        requirements["human_required_effects"] = []
+        self.assertEqual(validate_envelope(envelope), [])
+        requirements["human_only"] = True
+        self.assertEqual(validate_envelope(envelope), ["envelope fails structural validation"])
+
+    def test_harmless_hints_do_not_expand_a_scoped_grant(self) -> None:
+        envelope = self.declared_by("tool_server")
+        envelope["request"]["policy"]["requirements"]["human_required_effects"] = []
+        envelope["approvals"][0]["standing_grant"]["scope"]["targets"] = {"to": ["other@example.com"]}
+        self.assertTrue(any("standing grant does not cover target to" in e for e in validate_envelope(envelope)))
 
     def test_review_shows_who_declared_the_hints(self) -> None:
         envelope = self.declared_by("gate")

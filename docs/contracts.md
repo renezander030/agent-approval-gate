@@ -2,8 +2,8 @@
 
 ## Versioning
 
-The release version and every schema's `schema_version` are `3.5.0`. Schema `$id`
-values resolve through the immutable `v3.5.0` tag. A consumer may cache schemas by
+The release version and every schema's `schema_version` are `3.6.0`. Schema `$id`
+values resolve through the immutable `v3.6.0` tag. A consumer may cache schemas by
 `$id`; it must not replace a cached release schema with content from `main`.
 
 - Patch releases may clarify descriptions and add compatible examples or tests.
@@ -216,6 +216,13 @@ hashed action, and every review snapshot shows them unchanged. A hint that is no
 declared takes the conservative value: not read-only, destructive, not idempotent,
 open-world. An action cannot be both read-only and destructive.
 
+Only `effects_source: "gate"` marks hints the gate independently verified. Server
+annotations (including MCP `readOnlyHint`, `destructiveHint`, `idempotentHint`, and
+`openWorldHint`) must be recorded as `tool_server`, never promoted to `gate` on the
+server's assertion. Agent hints and hints without a source are also untrusted and
+use conservative values for approval decisions. They can tighten requirements but
+cannot waive a human, override a policy rule, or expand a scoped grant.
+
 `requirements.human_required_effects` names effects that need a human: `destructive`
 and `open_world` fire on a true hint, `not_idempotent` and `not_read_only` on a false
 one. When one fires, the outcome cannot be `auto_approve` and every approving
@@ -237,6 +244,26 @@ requires that:
 `requirements.require_standing_grant` makes a grant mandatory for every auto
 approval. A grant does not override `human_required_effects`. Across a set of
 envelopes each use number is consumed once and a grant's terms never change.
+
+### A human rejection is final until a human lifts it
+
+A present human's `rejected` decision about an exact action (its tenant, action type and
+payload) outranks every way policy can approve that action later: a standing grant,
+however its scope, targets or value limit read, a bare `auto_approve` outcome, or a
+grant issued after the rejection. Across a set of envelopes, an `auto_approved` record
+for that exact action, decided at or after the rejection in another lifecycle, fails.
+Other actions under the same grant are unaffected.
+
+Only a human lifts the rejection, and only explicitly. A later `approved` record for
+the same exact action carries `lifted_rejection` with the rejected request's
+`request_id` and the rejecting `approval_id`. From that approval's decision onward,
+auto approvals of the action are judged by their grant again; an auto approval decided
+before the lift still fails. A plain human approval of the action covers that one
+action and lifts nothing. The validator refuses a lift on any other decision and a lift
+naming its own request. Across a set it refuses a lift that names no human rejection in
+the set, a lift of a rejection of another action or another request, and a lift decided
+at or before the rejection: a lift is strictly later. Validate a lift together with the
+lifecycle it lifts. A new rejection after a lift is final again.
 
 ### Target preconditions
 
@@ -574,6 +601,17 @@ an integration can compare the hashes it stores with the reference. A standalone
 the arguments it shows. Exit status is `0` when every input passed, `1` when a
 contract refused an input, and `2` when an input could not be read or parsed.
 
+Standalone records also check invariants they can prove without their lifecycle:
+proposals check expiry and delegation; authority snapshots check their subject digest,
+coverage and validity; dispatches check local timing, attempt limits and execution
+proofs; resolutions check delivery chronology; audit events check their hash and
+recording time; audit snapshots check the arithmetic of their count and sequence
+bounds. Full envelope or audit-export validation remains necessary to prove cross-record
+links, current authority, quorum and a complete hash chain. Envelope capture time bounds
+request transitions and resolution delivery state as well as contained lifecycle records.
+Envelope sets reject reused approval, validation, presentation, resolution, authority and audit
+event identities, since references to those identities must be unambiguous.
+
 An audit export may be a contiguous range. A range that starts after sequence 1 must
 name the preceding event hash, and `--anchor` checks it against the hash you retained
 outside the event store. The snapshot's count, bounds, digest, and terminal hash must
@@ -587,7 +625,7 @@ input file, so failures show on the pull request. The repository's `action.yml` 
 the same checks in GitHub Actions with that format:
 
 ```yaml
-- uses: renezander030/agent-approval-gate@v3.5.0
+- uses: renezander030/agent-approval-gate@v3.6.0
   with:
     envelopes: |
       out/envelope.json

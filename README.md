@@ -53,7 +53,7 @@ Nine boundaries make the gate real:
 If the agent still has the side-effect credential, the approval path remains optional
 from the agent's point of view.
 
-## Contracts in v3.5.0
+## Contracts in v3.6.0
 
 | Contract | Purpose |
 |---|---|
@@ -72,7 +72,7 @@ from the agent's point of view.
 | [`approval-envelope.schema.json`](schemas/approval-envelope.schema.json) | Portable bundle plus cross-contract profile for a completed lifecycle |
 | [`actions/*.schema.json`](schemas/actions/) | Strict payload references for `email.send`, `crm.update_record`, `ticket.create`, `db.update_row`, `api.call`, `n8n.trigger_workflow`, `shell.exec`, `file.write`, and `network.egress`, each naming the fields the approver must see as the target |
 
-Schema IDs are pinned to the `v3.5.0` release. Pin a released ID in production; do not
+Schema IDs are pinned to the `v3.6.0` release. Pin a released ID in production; do not
 resolve schemas from the mutable default branch.
 
 ## Coming from OpenAI dots
@@ -86,10 +86,10 @@ The same decisions in contract terms:
 | dots behavior | In the contracts |
 |---|---|
 | Take action without asking | `ApprovalPolicySnapshot.outcome: auto_approve` under `allow_auto_approval: true`; the `ApprovalRecord` is `auto_approved` by a policy actor |
-| Take action if pre-approved | `auto_approve` that cites a human's [standing grant](examples/standing-grant-envelope.json) with its scope, `expires_at` and `max_uses`; `requirements.require_standing_grant` makes the grant mandatory |
+| Take action if pre-approved | `auto_approve` that cites a human's [standing grant](examples/standing-grant-envelope.json) with its scope, `expires_at` and `max_uses`; `requirements.require_standing_grant` makes the grant mandatory. A human's rejection of the exact action outranks the grant until a later human approval lifts it with `lifted_rejection` |
 | Ask before taking action | `require_approval`: a durable `ApprovalRequest`, the `ReviewSnapshot` the person saw, and a human `ApprovalRecord` |
 | Hand off to you | `deny` for the agent, with `agent_feedback` saying the person completes it; nothing reaches the dispatcher. The contracts have no separate hand-off state |
-| Built-in requirements (a delete or install asks each time) | `requirements.human_required_effects` on the action's `effects` hints: no policy outcome or standing grant can auto-approve a `destructive` or `open_world` action. A `deny` rule wins over every other rule |
+| Built-in requirements (a delete or install asks each time) | `requirements.human_required_effects` on the action's `effects` hints (server, agent, and unsourced hints use conservative values; only independently verified `effects_source: "gate"` hints may relax them): no policy outcome or standing grant can auto-approve a `destructive` or `open_world` action. A `deny` rule wins over every other rule |
 | An approval covers one action | The request is consumed exactly once, and its digest binds the arguments, target and idempotency key |
 | Auto-review sits outside the agent's reach | The dispatcher holds the side-effect credential and rechecks authority at dispatch; an `external_pdp` evaluator keeps the policy decision out of the agent's runtime |
 
@@ -185,7 +185,7 @@ action per idempotency key. Audit exports verify offline, including a range that
 continues from a retained checkpoint hash. In CI, use the bundled action:
 
 ```yaml
-- uses: renezander030/agent-approval-gate@v3.5.0
+- uses: renezander030/agent-approval-gate@v3.6.0
   with:
     envelopes: out/envelope.json
 ```

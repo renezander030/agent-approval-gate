@@ -146,16 +146,18 @@ def rebind_action(envelope: dict[str, Any], action_type: str, payload: dict[str,
     return envelope
 
 
-def earlier_lifecycle(base: dict[str, Any]) -> dict[str, Any]:
-    """The reference lifecycle one day earlier, with its own identities, so it can sit beside the reference in one set."""
-    earlier = json.loads(json.dumps(base).replace("2026-04-28T", "2026-04-27T").replace("_2026-04-28_", "_2026-04-27_"))
-    earlier["proposal"]["idempotency_key"] = "idem_2026-04-27_reply-ticket-48213"
+def earlier_lifecycle(base: dict[str, Any], days: int = 1) -> dict[str, Any]:
+    """The reference lifecycle some days earlier, with its own identities, so it can sit beside the reference in one set."""
+    day = f"2026-04-{28 - days:02d}"
+    earlier = json.loads(json.dumps(base).replace("2026-04-28T", f"{day}T").replace("_2026-04-28_", f"_{day}_"))
+    earlier["proposal"]["idempotency_key"] = f"idem_{day}_reply-ticket-48213"
     for dispatch in earlier["dispatches"]:
         dispatch["idempotency_key"] = earlier["proposal"]["idempotency_key"]
     earlier = rebind_action(earlier, earlier["proposal"]["action_type"], earlier["proposal"]["payload"])
+    stream = f"stream_prop_{28 - days:02d}f1a2c4"
     for event in earlier["audit_events"]:
-        event["stream_id"] = "stream_prop_27f1a2c4"
-    earlier["audit_snapshot"]["stream_id"] = "stream_prop_27f1a2c4"
+        event["stream_id"] = stream
+    earlier["audit_snapshot"]["stream_id"] = stream
     refresh_audit(earlier)
     return earlier
 
@@ -295,6 +297,9 @@ def lifecycle_examples(base: dict[str, Any]) -> None:
     write("precondition-failed-envelope.json", stale)
 
     standing = deepcopy(base)
+    # Independently verified by the gate, rather than asserted by a tool server.
+    standing["proposal"]["effects_source"] = "gate"
+    standing["review_snapshots"][0]["content"]["effects_source"] = "gate"
     standing["proposal"]["risk"] = "medium"
     standing["review_snapshots"][0]["content"]["risk"] = "medium"
     policy = standing["request"]["policy"]

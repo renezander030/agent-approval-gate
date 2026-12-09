@@ -1,5 +1,46 @@
 # Changelog
 
+## 3.6.0 — 2026-12-09
+
+### Added
+
+- `lifted_rejection` on a human `approved` ApprovalRecord names an earlier human
+  rejection of the same exact action (tenant, action type and payload) and lifts it from
+  that decision onward. Until a human lifts it, the rejection stays final over every
+  standing grant, scoped grant and bare `auto_approve` outcome; a plain human approval
+  covers its own action and lifts nothing.
+
+### Changed
+
+- A lift is refused on any other decision and when it names its own request. A set of
+  envelopes refuses a lift that names no human rejection in the set, one of another
+  action or another request, and one decided at or before the rejection.
+  `docs/contracts.md` documents the final-rejection rule.
+
+### Fixed
+
+- Treat effect hints without provenance as untrusted, like `tool_server` and `agent`
+  hints. Only independently verified `effects_source: "gate"` hints may relax an
+  effect requirement; policy rules and scoped grants still apply.
+
+- Check standalone proposal expiry and delegation identity, parent linkage and chronology through the same rules as envelopes.
+
+- Reject standalone audit snapshots whose count disagrees with their contiguous sequence range, including reversed bounds.
+
+- Check standalone resolution delivery and acknowledgement chronology before a receipt is composed into an envelope.
+
+- Check standalone dispatch completion and recording times, attempt ceilings and retry permission alongside execution-grant integrity.
+
+- Verify standalone audit-event hashes and recording chronology; full linkage still requires an export.
+
+- Verify standalone authority digests, validity windows, subject coverage and status consistency.
+
+- Refuse envelopes containing request transitions, delivery attempts or acknowledgements dated after capture.
+
+- Reject reused approval, validation, presentation, resolution, authority and audit-event identities across an envelope set.
+
+- Verify every envelope presentation snapshot against the digest of its displayed arguments, including JSON boolean/number substitutions.
+
 ## 3.5.0
 
 A human rejection that stays final, grants scoped to targets and values, and checks a CI
@@ -317,7 +358,7 @@ and audit export. The new lifecycle records are required in a complete envelope.
 
 ### Changed
 
-- Complete approval envelopes now require validation, review, resolution, authority,
+- Complete approval envelopes now require validation, presentation, resolution, authority,
   and audit snapshot records.
 - Approval requests and records bind the validation result, review snapshot, request
   revision, and reviewed-content hash.

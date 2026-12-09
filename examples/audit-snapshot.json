@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.5.0",
+  "schema_version": "3.6.0",
   "snapshot_id": "audit_snapshot_2026-04-28_1df41000",
   "stream_id": "stream_prop_b3f1a2c4",
   "captured_at": "2026-04-28T09:14:35Z",
@@ -7,6 +7,6 @@
   "entry_count": 9,
   "first_sequence": 1,
   "last_sequence": 9,
-  "events_digest": "sha256:aa95702a5bb129449913652c86af1abb45cac69ee3862589c33cab3fe335eae7",
-  "root_event_hash": "sha256:fbc96190dd4dd96500ed066d0aa067d7a63593e1970699efb9f7c0bfba6ba45a"
+  "events_digest": "sha256:e31970046e10f26915621dca5145dbaf70bf3c8c23e253e1e2a6226217dc5525",
+  "root_event_hash": "sha256:04c79a37bb2be60f4904f65a352752d63ecff7d64a75a76bb16c4694af510eb6"
 }

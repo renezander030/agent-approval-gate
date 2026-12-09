@@ -133,7 +133,7 @@
       "schema": "schemas/approval-envelope.schema.json",
       "instance": "examples/approval-envelope.json",
       "expect": "semantic",
-      "expect_error": "effects open_world cannot be auto approved",
+      "expect_error": "effects destructive, open_world cannot be auto approved",
       "operations": [
         {
           "op": "replace",
