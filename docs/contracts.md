@@ -2,8 +2,8 @@
 
 ## Versioning
 
-The release version and every schema's `schema_version` are `3.5.1`. Schema `$id`
-values resolve through the immutable `v3.5.1` tag. A consumer may cache schemas by
+The release version and every schema's `schema_version` are `3.6.0`. Schema `$id`
+values resolve through the immutable `v3.6.0` tag. A consumer may cache schemas by
 `$id`; it must not replace a cached release schema with content from `main`.
 
 - Patch releases may clarify descriptions and add compatible examples or tests.
@@ -625,7 +625,7 @@ input file, so failures show on the pull request. The repository's `action.yml` 
 the same checks in GitHub Actions with that format:
 
 ```yaml
-- uses: renezander030/agent-approval-gate@v3.5.1
+- uses: renezander030/agent-approval-gate@v3.6.0
   with:
     envelopes: |
       out/envelope.json
