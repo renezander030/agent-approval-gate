@@ -2102,6 +2102,28 @@ def validation_record_errors(record: dict[str, Any]) -> list[str]:
     return errors
 
 
+def request_record_errors(request: dict[str, Any]) -> list[str]:
+    """Local request transitions obey the request's own clock and policy."""
+    errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
+    requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
+    if requested_at >= expires_at:
+        errors.append("request expires_at must be after requested_at")
+    if parse_time(request["policy"]["evaluated_at"]) > requested_at:
+        errors.append("policy evaluation occurred after the approval request")
+    terminal_at = parse_time(request["terminal_at"]) if "terminal_at" in request else None
+    if terminal_at is not None and terminal_at < requested_at:
+        errors.append("request terminal state predates its request")
+    if request["status"] == "expired" and terminal_at is not None and terminal_at < expires_at:
+        errors.append("expired request terminated before its expiry")
+    if "consumed_at" in request:
+        consumed_at = parse_time(request["consumed_at"])
+        if consumed_at < requested_at or (terminal_at is not None and consumed_at < terminal_at):
+            errors.append("request was consumed before its request or terminal decision")
+        if consumed_at >= expires_at:
+            errors.append("request was consumed at or after expiry")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
     "validation-record": validation_record_errors,
@@ -2114,9 +2136,7 @@ RECORD_SELF_CHECKS = {
     "review-snapshot": review_snapshot_errors,
     "approval-record": approval_signature_errors,
     "approval-policy": policy_snapshot_errors,
-    "approval-request": lambda record: (
-        policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)
-    ),
+    "approval-request": request_record_errors,
     "approval-pending-notice": pending_notice_errors,
 }
 

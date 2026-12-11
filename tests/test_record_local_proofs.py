@@ -21,3 +21,23 @@ class ValidationLocalProofTests(unittest.TestCase):
         self.assertTrue(record_errors("validation-record", record))
 
 
+class RequestLocalTimeTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("approval-request", load("examples/approval-request.json")), [])
+
+    def test_expiry_must_follow_request(self):
+        record = load("examples/approval-request.json")
+        record["expires_at"] = record["requested_at"]
+        self.assertTrue(record_errors("approval-request", record))
+
+    def test_terminal_state_cannot_precede_request(self):
+        record = load("examples/approval-envelope.json")["request"]
+        record["terminal_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(record_errors("approval-request", record))
+
+    def test_consumption_must_precede_expiry(self):
+        record = load("examples/approval-envelope.json")["request"]
+        record["consumed_at"] = record["expires_at"]
+        self.assertTrue(record_errors("approval-request", record))
+
+

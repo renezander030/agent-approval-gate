@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check standalone request expiry and transition chronology.
+
 - Reject incomplete standalone validation proofs.
 
 
