@@ -115,5 +115,3 @@ class DispatchEvidenceTimeTests(unittest.TestCase):
         record = load("examples/granted-envelope.json")["dispatches"][0]
         record["execution_grant"]["issued_at"] = "2026-04-29T00:00:00Z"
         self.assertTrue(record_errors("dispatch-record", record))
-
-
