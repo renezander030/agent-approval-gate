@@ -2135,6 +2135,13 @@ def approval_record_errors(approval: dict[str, Any]) -> list[str]:
             errors.append("standing grant is used beyond its max_uses")
         if not parse_time(grant["granted_at"]) <= parse_time(approval["decided_at"]) < parse_time(grant["expires_at"]):
             errors.append("standing grant was not in force when it was used")
+    issued = approval.get("issued_grant")
+    if issued is not None:
+        granted_at = parse_time(issued["granted_at"])
+        if granted_at < parse_time(approval["decided_at"]):
+            errors.append("standing grant was issued before its decision")
+        if parse_time(issued["expires_at"]) <= granted_at:
+            errors.append("issued standing grant expires before it starts")
     return errors
 
 

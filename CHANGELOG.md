@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Validate standalone issued-grant chronology.
+
 - Validate standalone standing-grant use counts and active windows.
 
 - Refuse standalone approvals recorded before the decision.

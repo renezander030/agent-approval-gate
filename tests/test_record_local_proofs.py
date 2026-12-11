@@ -69,3 +69,19 @@ class StandingGrantLocalProofTests(unittest.TestCase):
         self.assertTrue(record_errors("approval-record", record))
 
 
+class IssuedGrantLocalProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        record = load("examples/grant-issuing-envelope.json")["approvals"][0]
+        self.assertEqual(record_errors("approval-record", record), [])
+
+    def test_expiry_must_follow_issuance(self):
+        record = load("examples/grant-issuing-envelope.json")["approvals"][0]
+        record["issued_grant"]["expires_at"] = record["issued_grant"]["granted_at"]
+        self.assertTrue(record_errors("approval-record", record))
+
+    def test_issuance_cannot_precede_decision(self):
+        record = load("examples/grant-issuing-envelope.json")["approvals"][0]
+        record["issued_grant"]["granted_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(record_errors("approval-record", record))
+
+
