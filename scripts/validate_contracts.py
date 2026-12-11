@@ -2034,6 +2034,15 @@ def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
         errors.append(f"{label} completed before it started")
     if parse_time(dispatch["recorded_at"]) < (completed_at or started_at):
         errors.append(f"{label} was recorded too early")
+    reconciliation = dispatch.get("reconciliation", {})
+    if "checked_at" in reconciliation and parse_time(reconciliation["checked_at"]) > parse_time(dispatch["recorded_at"]):
+        errors.append("dispatch reconciliation was recorded before its evidence")
+    grant = dispatch.get("execution_grant")
+    if grant is not None and parse_time(grant["issued_at"]) > started_at:
+        errors.append("dispatch execution grant was issued after invocation")
+    precondition = dispatch.get("precondition_check")
+    if precondition is not None and parse_time(precondition["checked_at"]) > started_at:
+        errors.append("dispatch precondition was checked after invocation")
     return errors
 
 

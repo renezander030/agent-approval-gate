@@ -101,3 +101,19 @@ class ReviewLocalIdentityTests(unittest.TestCase):
         self.assertTrue(record_errors("review-snapshot", record))
 
 
+class DispatchEvidenceTimeTests(unittest.TestCase):
+    def test_reference_passes(self):
+        record = load("examples/recovered-envelope.json")["dispatches"][1]
+        self.assertEqual(record_errors("dispatch-record", record), [])
+
+    def test_reconciliation_cannot_postdate_record(self):
+        record = load("examples/recovered-envelope.json")["dispatches"][1]
+        record["reconciliation"]["checked_at"] = "2026-04-29T00:00:00Z"
+        self.assertTrue(record_errors("dispatch-record", record))
+
+    def test_grant_cannot_be_issued_after_invocation(self):
+        record = load("examples/granted-envelope.json")["dispatches"][0]
+        record["execution_grant"]["issued_at"] = "2026-04-29T00:00:00Z"
+        self.assertTrue(record_errors("dispatch-record", record))
+
+

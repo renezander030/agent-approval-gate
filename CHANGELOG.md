@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check local dispatch evidence times before accepting standalone records.
+
 - Check standalone review proposal identity and displayed expiry.
 
 - Validate standalone issued-grant chronology.
