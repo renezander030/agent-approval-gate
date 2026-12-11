@@ -2129,6 +2129,12 @@ def approval_record_errors(approval: dict[str, Any]) -> list[str]:
     errors = approval_signature_errors(approval)
     if parse_time(approval["recorded_at"]) < parse_time(approval["decided_at"]):
         errors.append(f"approval {approval['approval_id']} was recorded before its decision")
+    grant = approval.get("standing_grant")
+    if grant is not None:
+        if grant["use_number"] > grant["max_uses"]:
+            errors.append("standing grant is used beyond its max_uses")
+        if not parse_time(grant["granted_at"]) <= parse_time(approval["decided_at"]) < parse_time(grant["expires_at"]):
+            errors.append("standing grant was not in force when it was used")
     return errors
 
 

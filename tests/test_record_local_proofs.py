@@ -53,3 +53,19 @@ class ApprovalLocalTimeTests(unittest.TestCase):
         self.assertTrue(record_errors("approval-record", record))
 
 
+class StandingGrantLocalProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        record = load("examples/standing-grant-envelope.json")["approvals"][0]
+        self.assertEqual(record_errors("approval-record", record), [])
+
+    def test_use_number_cannot_exceed_ceiling(self):
+        record = load("examples/standing-grant-envelope.json")["approvals"][0]
+        record["standing_grant"]["use_number"] = record["standing_grant"]["max_uses"] + 1
+        self.assertTrue(record_errors("approval-record", record))
+
+    def test_expiry_is_exclusive(self):
+        record = load("examples/standing-grant-envelope.json")["approvals"][0]
+        record["standing_grant"]["expires_at"] = record["decided_at"]
+        self.assertTrue(record_errors("approval-record", record))
+
+
