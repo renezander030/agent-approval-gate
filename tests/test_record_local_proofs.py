@@ -85,3 +85,19 @@ class IssuedGrantLocalProofTests(unittest.TestCase):
         self.assertTrue(record_errors("approval-record", record))
 
 
+class ReviewLocalIdentityTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("review-snapshot", load("examples/review-snapshot.json")), [])
+
+    def test_content_cannot_name_another_proposal(self):
+        record = load("examples/review-snapshot.json")
+        record["content"]["action_identity"]["proposal_id"] = "another-proposal"
+        record["content_hash"] = digest(record["content"])
+        self.assertTrue(record_errors("review-snapshot", record))
+
+    def test_review_cannot_be_rendered_after_shown_expiry(self):
+        record = load("examples/review-snapshot.json")
+        record["rendered_at"] = "2026-04-29T00:00:00Z"
+        self.assertTrue(record_errors("review-snapshot", record))
+
+

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check standalone review proposal identity and displayed expiry.
+
 - Validate standalone issued-grant chronology.
 
 - Validate standalone standing-grant use counts and active windows.
