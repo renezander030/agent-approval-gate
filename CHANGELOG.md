@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Reject incomplete standalone validation proofs.
+
+
 ## 3.6.0 — 2026-12-09
 
 ### Added

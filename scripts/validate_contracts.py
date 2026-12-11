@@ -2086,8 +2086,25 @@ def proposal_record_errors(proposal: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validation_record_errors(record: dict[str, Any]) -> list[str]:
+    """A passed validation proves every mandatory check exactly once."""
+    errors: list[str] = []
+    names = [item["name"] for item in record["checks"]]
+    if len(names) != len(set(names)):
+        errors.append("validation record repeats a check name")
+    if record["outcome"] == "passed":
+        required = {"proposal_schema", "payload_schema", "semantic_preconditions", "policy_inputs", "authorization_inputs"}
+        passed = {item["name"] for item in record["checks"] if item["status"] == "passed"}
+        if not required.issubset(passed):
+            errors.append("validation record lacks all mandatory passed checks")
+        if any(item["status"] == "failed" for item in record["checks"]):
+            errors.append("passed validation record contains a failed check")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "validation-record": validation_record_errors,
     "proposed-action": proposal_record_errors,
     "audit-snapshot": audit_snapshot_record_errors,
     "resolution-record": resolution_record_errors,
