@@ -1327,23 +1327,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("validation record action_hash mismatch")
         if validation["outcome"] != "passed":
             errors.append("approval request was admitted without passed validation")
-        required_checks = {
-            "proposal_schema",
-            "payload_schema",
-            "semantic_preconditions",
-            "policy_inputs",
-            "authorization_inputs",
-        }
-        check_names = [item["name"] for item in validation["checks"]]
-        if len(check_names) != len(set(check_names)):
-            errors.append("validation record repeats a check name")
-        passed_checks = {
-            item["name"] for item in validation["checks"] if item["status"] == "passed"
-        }
-        if not required_checks.issubset(passed_checks):
-            errors.append("validation record lacks all mandatory passed checks")
-        if any(item["status"] == "failed" for item in validation["checks"]):
-            errors.append("passed validation record contains a failed check")
+        errors.extend(validation_record_errors(validation))
         if parse_time(validation["validated_at"]) > requested_at:
             errors.append("approval request predates validation")
 

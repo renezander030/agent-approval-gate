@@ -2,20 +2,13 @@
 
 ## Unreleased
 
-- Check local dispatch evidence times before accepting standalone records.
-
-- Check standalone review proposal identity and displayed expiry.
-
-- Validate standalone issued-grant chronology.
-
-- Validate standalone standing-grant use counts and active windows.
-
-- Refuse standalone approvals recorded before the decision.
-
-- Check standalone request expiry and transition chronology.
-
 - Reject incomplete standalone validation proofs.
-
+- Check standalone request expiry and transition chronology.
+- Refuse standalone approvals recorded before the decision.
+- Validate standalone standing-grant use counts and active windows.
+- Validate standalone issued-grant chronology.
+- Check standalone review proposal identity and displayed expiry.
+- Check local dispatch evidence times before accepting standalone records.
 
 ## 3.6.0 — 2026-12-09
 
