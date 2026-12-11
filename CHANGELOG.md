@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Refuse standalone approvals recorded before the decision.
+
 - Check standalone request expiry and transition chronology.
 
 - Reject incomplete standalone validation proofs.

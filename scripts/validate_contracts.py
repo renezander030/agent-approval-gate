@@ -2124,6 +2124,14 @@ def request_record_errors(request: dict[str, Any]) -> list[str]:
     return errors
 
 
+def approval_record_errors(approval: dict[str, Any]) -> list[str]:
+    """An approval proves its local chronology in addition to signature evidence."""
+    errors = approval_signature_errors(approval)
+    if parse_time(approval["recorded_at"]) < parse_time(approval["decided_at"]):
+        errors.append(f"approval {approval['approval_id']} was recorded before its decision")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
     "validation-record": validation_record_errors,
@@ -2134,7 +2142,7 @@ RECORD_SELF_CHECKS = {
     "audit-event": audit_event_record_errors,
     "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
-    "approval-record": approval_signature_errors,
+    "approval-record": approval_record_errors,
     "approval-policy": policy_snapshot_errors,
     "approval-request": request_record_errors,
     "approval-pending-notice": pending_notice_errors,

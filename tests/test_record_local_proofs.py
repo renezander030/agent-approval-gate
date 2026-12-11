@@ -41,3 +41,15 @@ class RequestLocalTimeTests(unittest.TestCase):
         self.assertTrue(record_errors("approval-request", record))
 
 
+class ApprovalLocalTimeTests(unittest.TestCase):
+    def test_reference_and_equal_times_pass(self):
+        record = load("examples/approval-envelope.json")["approvals"][0]
+        record["recorded_at"] = record["decided_at"]
+        self.assertEqual(record_errors("approval-record", record), [])
+
+    def test_recording_cannot_precede_decision(self):
+        record = load("examples/approval-envelope.json")["approvals"][0]
+        record["recorded_at"] = "2026-04-27T00:00:00Z"
+        self.assertTrue(record_errors("approval-record", record))
+
+
