@@ -1964,9 +1964,9 @@ def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
     if snapshot["payload_hash"] != digest(snapshot["content"]["arguments"]):
         errors.append("review snapshot payload_hash does not match the arguments it shows")
     if snapshot["content"]["action_identity"]["proposal_id"] != snapshot["proposal_id"]:
-        errors.append("review snapshot content names another proposal")
+        errors.append("presentation content names another proposal")
     if parse_time(snapshot["rendered_at"]) > parse_time(snapshot["content"]["expires_at"]):
-        errors.append("review snapshot was rendered after its displayed expiry")
+        errors.append("presentation was rendered after its displayed expiry")
     return errors
 
 
