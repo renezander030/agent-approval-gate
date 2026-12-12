@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Reject incomplete standalone validation proofs.
+- Check standalone request expiry and transition chronology.
+- Refuse standalone approvals recorded before the decision.
+- Validate standalone standing-grant use counts and active windows.
+- Validate standalone issued-grant chronology.
+- Check standalone presentation identity and displayed expiry.
+- Check local dispatch evidence times before accepting standalone records.
+
 ## 3.6.0 — 2026-12-09
 
 ### Added

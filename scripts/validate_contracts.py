@@ -1327,23 +1327,7 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("validation record action_hash mismatch")
         if validation["outcome"] != "passed":
             errors.append("approval request was admitted without passed validation")
-        required_checks = {
-            "proposal_schema",
-            "payload_schema",
-            "semantic_preconditions",
-            "policy_inputs",
-            "authorization_inputs",
-        }
-        check_names = [item["name"] for item in validation["checks"]]
-        if len(check_names) != len(set(check_names)):
-            errors.append("validation record repeats a check name")
-        passed_checks = {
-            item["name"] for item in validation["checks"] if item["status"] == "passed"
-        }
-        if not required_checks.issubset(passed_checks):
-            errors.append("validation record lacks all mandatory passed checks")
-        if any(item["status"] == "failed" for item in validation["checks"]):
-            errors.append("passed validation record contains a failed check")
+        errors.extend(validation_record_errors(validation))
         if parse_time(validation["validated_at"]) > requested_at:
             errors.append("approval request predates validation")
 
@@ -1979,6 +1963,10 @@ def review_snapshot_errors(snapshot: dict[str, Any]) -> list[str]:
         errors.append("review snapshot content_hash does not match its content")
     if snapshot["payload_hash"] != digest(snapshot["content"]["arguments"]):
         errors.append("review snapshot payload_hash does not match the arguments it shows")
+    if snapshot["content"]["action_identity"]["proposal_id"] != snapshot["proposal_id"]:
+        errors.append("presentation content names another proposal")
+    if parse_time(snapshot["rendered_at"]) > parse_time(snapshot["content"]["expires_at"]):
+        errors.append("presentation was rendered after its displayed expiry")
     return errors
 
 
@@ -2030,6 +2018,15 @@ def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
         errors.append(f"{label} completed before it started")
     if parse_time(dispatch["recorded_at"]) < (completed_at or started_at):
         errors.append(f"{label} was recorded too early")
+    reconciliation = dispatch.get("reconciliation", {})
+    if "checked_at" in reconciliation and parse_time(reconciliation["checked_at"]) > parse_time(dispatch["recorded_at"]):
+        errors.append("dispatch reconciliation was recorded before its evidence")
+    grant = dispatch.get("execution_grant")
+    if grant is not None and parse_time(grant["issued_at"]) > started_at:
+        errors.append("dispatch execution grant was issued after invocation")
+    precondition = dispatch.get("precondition_check")
+    if precondition is not None and parse_time(precondition["checked_at"]) > started_at:
+        errors.append("dispatch precondition was checked after invocation")
     return errors
 
 
@@ -2086,8 +2083,68 @@ def proposal_record_errors(proposal: dict[str, Any]) -> list[str]:
     return errors
 
 
+def validation_record_errors(record: dict[str, Any]) -> list[str]:
+    """A passed validation proves every mandatory check exactly once."""
+    errors: list[str] = []
+    names = [item["name"] for item in record["checks"]]
+    if len(names) != len(set(names)):
+        errors.append("validation record repeats a check name")
+    if record["outcome"] == "passed":
+        required = {"proposal_schema", "payload_schema", "semantic_preconditions", "policy_inputs", "authorization_inputs"}
+        passed = {item["name"] for item in record["checks"] if item["status"] == "passed"}
+        if not required.issubset(passed):
+            errors.append("validation record lacks all mandatory passed checks")
+        if any(item["status"] == "failed" for item in record["checks"]):
+            errors.append("passed validation record contains a failed check")
+    return errors
+
+
+def request_record_errors(request: dict[str, Any]) -> list[str]:
+    """Local request transitions obey the request's own clock and policy."""
+    errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
+    requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
+    if requested_at >= expires_at:
+        errors.append("request expires_at must be after requested_at")
+    if parse_time(request["policy"]["evaluated_at"]) > requested_at:
+        errors.append("policy evaluation occurred after the approval request")
+    terminal_at = parse_time(request["terminal_at"]) if "terminal_at" in request else None
+    if terminal_at is not None and terminal_at < requested_at:
+        errors.append("request terminal state predates its request")
+    if request["status"] == "expired" and terminal_at is not None and terminal_at < expires_at:
+        errors.append("expired request terminated before its expiry")
+    if "consumed_at" in request:
+        consumed_at = parse_time(request["consumed_at"])
+        if consumed_at < requested_at or (terminal_at is not None and consumed_at < terminal_at):
+            errors.append("request was consumed before its request or terminal decision")
+        if consumed_at >= expires_at:
+            errors.append("request was consumed at or after expiry")
+    return errors
+
+
+def approval_record_errors(approval: dict[str, Any]) -> list[str]:
+    """An approval proves its local chronology in addition to signature evidence."""
+    errors = approval_signature_errors(approval)
+    if parse_time(approval["recorded_at"]) < parse_time(approval["decided_at"]):
+        errors.append(f"approval {approval['approval_id']} was recorded before its decision")
+    grant = approval.get("standing_grant")
+    if grant is not None:
+        if grant["use_number"] > grant["max_uses"]:
+            errors.append("standing grant is used beyond its max_uses")
+        if not parse_time(grant["granted_at"]) <= parse_time(approval["decided_at"]) < parse_time(grant["expires_at"]):
+            errors.append("standing grant was not in force when it was used")
+    issued = approval.get("issued_grant")
+    if issued is not None:
+        granted_at = parse_time(issued["granted_at"])
+        if granted_at < parse_time(approval["decided_at"]):
+            errors.append("standing grant was issued before its decision")
+        if parse_time(issued["expires_at"]) <= granted_at:
+            errors.append("issued standing grant expires before it starts")
+    return errors
+
+
 # Rules a standalone record can prove without the rest of its lifecycle.
 RECORD_SELF_CHECKS = {
+    "validation-record": validation_record_errors,
     "proposed-action": proposal_record_errors,
     "audit-snapshot": audit_snapshot_record_errors,
     "resolution-record": resolution_record_errors,
@@ -2095,11 +2152,9 @@ RECORD_SELF_CHECKS = {
     "audit-event": audit_event_record_errors,
     "authority-snapshot": authority_record_errors,
     "review-snapshot": review_snapshot_errors,
-    "approval-record": approval_signature_errors,
+    "approval-record": approval_record_errors,
     "approval-policy": policy_snapshot_errors,
-    "approval-request": lambda record: (
-        policy_snapshot_errors(record["policy"]) + policy_refusal_errors(record) + review_window_errors(record)
-    ),
+    "approval-request": request_record_errors,
     "approval-pending-notice": pending_notice_errors,
 }
 
