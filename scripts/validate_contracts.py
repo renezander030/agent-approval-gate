@@ -762,6 +762,9 @@ def policy_snapshot_errors(policy: dict[str, Any]) -> list[str]:
         expected = next((effect for effect in ("deny", "require_approval", "auto_approve") if effect in effects), "deny")
         if policy.get("outcome") != expected:
             errors.append(f"policy outcome does not follow its matched rules (expected {expected})")
+    requirements = policy["requirements"]
+    if not set(requirements.get("signature_required_channels", [])).issubset(requirements["allowed_channels"]):
+        errors.append("signature-required channels must also be allowed channels")
     fallback = policy["requirements"].get("on_evaluator_unavailable", "deny")
     if policy.get("evaluation_status") == "evaluator_unavailable" and policy.get("outcome") != "deny" and fallback != "require_human_approval":
         errors.append("unavailable evaluator must deny unless policy escalates to a human")
@@ -1483,8 +1486,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("approval policy requires distinct approvers")
     allowed_channels = set(requirements["allowed_channels"])
     signature_channels = set(requirements.get("signature_required_channels", []))
-    if not signature_channels.issubset(allowed_channels):
-        errors.append("signature-required channels must also be allowed channels")
     required_roles = set(requirements.get("required_roles", []))
     separation = requirements["separation_of_duties"]
     excluded_keys = set(separation.get("excluded_key_ids", []))

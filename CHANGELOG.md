@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject signature requirements outside allowed policy channels.
 - Validate every included passed-validation proof.
 - Bind request parent call to the proposing call.
 - Reject incomplete standalone validation proofs.

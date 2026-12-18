@@ -43,3 +43,17 @@ class IncludedValidationTests(unittest.TestCase):
         self.assertEqual(validate_envelope(envelope), [])
         record["checks"][-1] = deepcopy(record["checks"][0])
         self.assertIn("validation record repeats a check name", validate_envelope(envelope))
+
+
+class PolicyChannelTests(unittest.TestCase):
+    def test_signature_channels_must_be_allowed(self):
+        policy = load("examples/approval-policy.json")
+        policy["requirements"]["allowed_channels"] = ["email"]
+        policy["requirements"]["signature_required_channels"] = ["cli"]
+        self.assertIn("signature-required channels must also be allowed channels", record_errors("approval-policy", policy))
+
+    def test_allowed_signature_channel_passes(self):
+        policy = load("examples/approval-policy.json")
+        policy["requirements"]["allowed_channels"] = ["email"]
+        policy["requirements"]["signature_required_channels"] = ["email"]
+        self.assertEqual(record_errors("approval-policy", policy), [])
