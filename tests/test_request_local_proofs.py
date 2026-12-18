@@ -85,3 +85,27 @@ class SupersessionProofTests(unittest.TestCase):
                 request = load("examples/superseded-envelope.json")["request"]
                 request["superseded_by"][field] = request[field]
                 self.assertIn("superseded request names itself as its successor", record_errors("approval-request", request))
+
+
+class EscalationProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("approval-request", load("examples/escalated-envelope.json")["request"]), [])
+
+    def test_local_policy_and_pending_window_are_enforced(self):
+        for change in ("no_policy", "early", "late", "actor", "order"):
+            with self.subTest(change=change):
+                request = load("examples/escalated-envelope.json")["request"]
+                escalation = request["escalations"][0]
+                if change == "no_policy":
+                    request["policy"]["requirements"].pop("escalation")
+                elif change == "early":
+                    escalation["escalated_at"] = request["requested_at"]
+                elif change == "late":
+                    escalation["escalated_at"] = request["terminal_at"]
+                elif change == "actor":
+                    escalation["notified_actor_ids"] = ["other@example.invalid"]
+                else:
+                    later = deepcopy(escalation)
+                    later["escalated_at"] = "2026-04-28T09:14:29Z"
+                    request["escalations"].insert(0, later)
+                self.assertTrue(record_errors("approval-request", request))

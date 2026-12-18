@@ -1161,8 +1161,8 @@ def trace_context_errors(request: dict[str, Any], events: list[dict[str, Any]]) 
     return errors
 
 
-def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
-    """Escalation notifies the actors the policy names after its delay, while the request is pending, and nothing more."""
+def escalation_record_errors(request: dict[str, Any]) -> list[str]:
+    """Check escalation timing and recipients without requiring audit witnesses."""
     errors: list[str] = []
     escalations = request.get("escalations", [])
     policy = request["policy"]["requirements"].get("escalation")
@@ -1183,6 +1183,13 @@ def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> 
         previous = escalated_at
         if not set(item["notified_actor_ids"]) <= set(policy["notify_actor_ids"]):
             errors.append(f"{label} notified an actor the policy does not name")
+    return errors
+
+
+def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
+    """Escalation notifies the actors the policy names after its delay, while the request is pending, and nothing more."""
+    errors = escalation_record_errors(request)
+    escalations = request.get("escalations", [])
     witnesses = [event for event in events if event["event_type"] == "approval.escalated"]
     expected = sorted((parse_time(item["escalated_at"]), item["channel"]) for item in escalations)
     observed = sorted((parse_time(event["occurred_at"]), event["detail"].get("channel")) for event in witnesses
@@ -2127,6 +2134,7 @@ def request_record_errors(request: dict[str, Any]) -> list[str]:
     errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
     errors.extend(revocation_record_errors(request))
     errors.extend(supersession_record_errors(request))
+    errors.extend(escalation_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")
