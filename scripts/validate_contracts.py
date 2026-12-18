@@ -1298,6 +1298,9 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         if request[field] != proposal[field]:
             errors.append(f"request {field} does not match proposal")
 
+    if request.get("parent_call_id") != proposal.get("parent_call_id"):
+        errors.append("request parent_call_id does not match proposal")
+
     created_at = parse_time(proposal["created_at"])
     proposal_expires_at = parse_time(proposal["expires_at"])
     requested_at = parse_time(request["requested_at"])
