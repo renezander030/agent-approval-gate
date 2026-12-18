@@ -994,6 +994,19 @@ def lifted_rejection_errors(request: dict[str, Any], approvals: list[dict[str, A
     ]
 
 
+def revocation_record_errors(request: dict[str, Any]) -> list[str]:
+    """The request alone proves revocation expiry and its terminal timestamp."""
+    if request["status"] != "revoked":
+        return []
+    errors: list[str] = []
+    revoked_at = parse_time(request["revocation"]["revoked_at"])
+    if revoked_at >= parse_time(request["expires_at"]):
+        errors.append("revocation occurred at or after request expiry")
+    if parse_time(request["terminal_at"]) != revoked_at:
+        errors.append("revoked request terminal_at disagrees with revocation time")
+    return errors
+
+
 def revocation_errors(
     request: dict[str, Any], decision: dict[str, Any] | None, events: list[dict[str, Any]]
 ) -> list[str]:
@@ -1008,10 +1021,7 @@ def revocation_errors(
             errors.append("revocation predates the approval it withdraws")
         if request["revision"] < decision["request_revision"] + 2:
             errors.append("revoked request lacks decision and revocation revisions")
-    if revoked_at >= parse_time(request["expires_at"]):
-        errors.append("revocation occurred at or after request expiry")
-    if parse_time(request["terminal_at"]) != revoked_at:
-        errors.append("revoked request terminal_at disagrees with revocation time")
+    errors.extend(revocation_record_errors(request))
     witnesses = [event for event in events if event["event_type"] == "approval.revoked"]
     if len(witnesses) > 1:
         errors.append("audit stream records more than one revocation")
@@ -2107,6 +2117,7 @@ def validation_record_errors(record: dict[str, Any]) -> list[str]:
 def request_record_errors(request: dict[str, Any]) -> list[str]:
     """Local request transitions obey the request's own clock and policy."""
     errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
+    errors.extend(revocation_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")

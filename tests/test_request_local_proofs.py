@@ -57,3 +57,19 @@ class PolicyChannelTests(unittest.TestCase):
         policy["requirements"]["allowed_channels"] = ["email"]
         policy["requirements"]["signature_required_channels"] = ["email"]
         self.assertEqual(record_errors("approval-policy", policy), [])
+
+
+class RevocationProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("approval-request", load("examples/revoked-envelope.json")["request"]), [])
+
+    def test_revocation_must_match_terminal_time(self):
+        request = load("examples/revoked-envelope.json")["request"]
+        request["revocation"]["revoked_at"] = request["requested_at"]
+        self.assertIn("revoked request terminal_at disagrees with revocation time", record_errors("approval-request", request))
+
+    def test_revocation_must_precede_expiry(self):
+        request = load("examples/revoked-envelope.json")["request"]
+        request["revocation"]["revoked_at"] = request["expires_at"]
+        request["terminal_at"] = request["expires_at"]
+        self.assertIn("revocation occurred at or after request expiry", record_errors("approval-request", request))

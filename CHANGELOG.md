@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Check standalone revocation time and terminal binding.
 - Reject signature requirements outside allowed policy channels.
 - Validate every included passed-validation proof.
 - Bind request parent call to the proposing call.
