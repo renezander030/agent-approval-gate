@@ -1038,15 +1038,29 @@ def revocation_errors(
     return errors
 
 
+def relay_record_errors(request: dict[str, Any]) -> list[str]:
+    """A relay's own timestamps stay in the request window and never go backward."""
+    errors: list[str] = []
+    previous_at: datetime | None = None
+    for hop in request.get("relay", []):
+        label = f"relay hop {hop['call_id']}"
+        relayed_at = parse_time(hop["relayed_at"])
+        if not parse_time(request["requested_at"]) <= relayed_at < parse_time(request["expires_at"]):
+            errors.append(f"{label} was relayed outside the request window")
+        if previous_at is not None and relayed_at < previous_at:
+            errors.append("relay times are not monotonic")
+        previous_at = relayed_at
+    return errors
+
+
 def relay_errors(
     proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]], events: list[dict[str, Any]]
 ) -> list[str]:
     """A review climbs the delegation chain through ancestor calls; the relaying agents never decide."""
-    errors: list[str] = []
+    errors = relay_record_errors(request)
     relay = request.get("relay", [])
     ancestors = {hop["call_id"]: (index, hop["agent"]["identity"]) for index, hop in enumerate(proposal["delegation_chain"][:-1])}
     previous_index: int | None = None
-    previous_at: datetime | None = None
     for hop in relay:
         label = f"relay hop {hop['call_id']}"
         if hop["call_id"] not in ancestors:
@@ -1058,12 +1072,6 @@ def relay_errors(
             if previous_index is not None and index >= previous_index:
                 errors.append("relay hops do not climb the delegation chain nearest first")
             previous_index = index
-        relayed_at = parse_time(hop["relayed_at"])
-        if not parse_time(request["requested_at"]) <= relayed_at < parse_time(request["expires_at"]):
-            errors.append(f"{label} was relayed outside the request window")
-        if previous_at is not None and relayed_at < previous_at:
-            errors.append("relay times are not monotonic")
-        previous_at = relayed_at
     relaying_agents = {hop["agent_identity"] for hop in relay}
     for approval in approvals:
         if approval["decided_by"]["identifier"] in relaying_agents:
@@ -2135,6 +2143,7 @@ def request_record_errors(request: dict[str, Any]) -> list[str]:
     errors.extend(revocation_record_errors(request))
     errors.extend(supersession_record_errors(request))
     errors.extend(escalation_record_errors(request))
+    errors.extend(relay_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")

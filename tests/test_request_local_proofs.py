@@ -109,3 +109,23 @@ class EscalationProofTests(unittest.TestCase):
                     later["escalated_at"] = "2026-04-28T09:14:29Z"
                     request["escalations"].insert(0, later)
                 self.assertTrue(record_errors("approval-request", request))
+
+
+class RelayProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("approval-request", load("examples/delegated-envelope.json")["request"]), [])
+
+    def test_relay_must_remain_in_request_window(self):
+        for time in ("2026-04-27T00:00:00Z", "2026-04-29T00:00:00Z"):
+            with self.subTest(time=time):
+                request = load("examples/delegated-envelope.json")["request"]
+                request["relay"][0]["relayed_at"] = time
+                self.assertTrue(record_errors("approval-request", request))
+
+    def test_relay_times_must_be_monotonic(self):
+        request = load("examples/delegated-envelope.json")["request"]
+        later = deepcopy(request["relay"][0])
+        later["call_id"] = "call_other_ancestor"
+        later["relayed_at"] = "2026-04-28T09:14:28Z"
+        request["relay"].insert(0, later)
+        self.assertIn("relay times are not monotonic", record_errors("approval-request", request))

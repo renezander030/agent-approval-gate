@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Enforce standalone relay chronology.
 - Enforce standalone escalation policy and pending window.
 - Reject standalone supersession pointing to its own request.
 - Check standalone revocation time and terminal binding.
