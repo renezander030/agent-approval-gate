@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject zero trace and parent IDs in standalone correlation evidence.
 - Reject standalone self-referential rejection lifts.
 - Enforce standalone relay chronology.
 - Enforce standalone escalation policy and pending window.

@@ -141,3 +141,28 @@ class RejectionLiftProofTests(unittest.TestCase):
         approval = load("examples/approval-envelope.json")["approvals"][0]
         approval["lifted_rejection"] = {"request_id": "request_previous", "approval_id": "approval_previous"}
         self.assertEqual(record_errors("approval-record", approval), [])
+
+
+class TraceProofTests(unittest.TestCase):
+    def test_reference_records_pass(self):
+        envelope = load("examples/traced-envelope.json")
+        self.assertEqual(record_errors("approval-request", envelope["request"]), [])
+        for event in envelope["audit_events"]:
+            self.assertEqual(record_errors("audit-event", event), [])
+
+    def test_zero_identifiers_are_rejected_in_requests(self):
+        for trace, parent in (("0" * 32, "1" * 16), ("1" * 32, "0" * 16)):
+            with self.subTest(trace=trace, parent=parent):
+                request = load("examples/traced-envelope.json")["request"]
+                request["trace_context"]["traceparent"] = f"00-{trace}-{parent}-01"
+                self.assertTrue(record_errors("approval-request", request))
+
+    def test_zero_parent_is_rejected_in_audit_records_and_envelopes(self):
+        envelope = load("examples/traced-envelope.json")
+        event = next(e for e in envelope["audit_events"] if "trace_context" in e)
+        parts = event["trace_context"]["traceparent"].split("-")
+        parts[2] = "0" * 16
+        event["trace_context"]["traceparent"] = "-".join(parts)
+        refresh_audit(envelope)
+        self.assertTrue(record_errors("audit-event", event))
+        self.assertTrue(any("parent ID" in e for e in validate_envelope(envelope)))

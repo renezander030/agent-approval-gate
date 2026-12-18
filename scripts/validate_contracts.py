@@ -1153,15 +1153,28 @@ def trace_id(context: dict[str, Any]) -> str:
     return context["traceparent"].split("-")[1]
 
 
+def trace_context_record_errors(record: dict[str, Any]) -> list[str]:
+    """W3C correlation identifiers cannot be all zeroes, even on one record."""
+    if "trace_context" not in record:
+        return []
+    _, trace, parent, _ = record["trace_context"]["traceparent"].split("-")
+    errors: list[str] = []
+    if set(trace) == {"0"}:
+        errors.append("trace context has an invalid trace ID")
+    if set(parent) == {"0"}:
+        errors.append("trace context has an invalid parent ID")
+    return errors
+
+
 def trace_context_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
     """Trace context correlates one lifecycle with one agent run; it never mixes traces."""
     errors: list[str] = []
     expected = trace_id(request["trace_context"]) if "trace_context" in request else None
-    if expected is not None and set(expected) == {"0"}:
-        errors.append("request trace context has an invalid trace ID")
+    errors.extend(f"request {error}" for error in trace_context_record_errors(request))
     for event in events:
         if "trace_context" not in event:
             continue
+        errors.extend(trace_context_record_errors(event))
         if expected is None:
             errors.append(f"audit event {event['event_id']} carries a trace context the request does not")
         elif trace_id(event["trace_context"]) != expected:
@@ -2039,7 +2052,7 @@ def authority_record_errors(authority: dict[str, Any]) -> list[str]:
 
 def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
     """One event can prove its hash and recording time; its schema checks predecessor shape."""
-    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
+    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None) + trace_context_record_errors(event)
 
 
 def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
@@ -2144,6 +2157,7 @@ def request_record_errors(request: dict[str, Any]) -> list[str]:
     errors.extend(supersession_record_errors(request))
     errors.extend(escalation_record_errors(request))
     errors.extend(relay_record_errors(request))
+    errors.extend(trace_context_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")
