@@ -73,3 +73,15 @@ class RevocationProofTests(unittest.TestCase):
         request["revocation"]["revoked_at"] = request["expires_at"]
         request["terminal_at"] = request["expires_at"]
         self.assertIn("revocation occurred at or after request expiry", record_errors("approval-request", request))
+
+
+class SupersessionProofTests(unittest.TestCase):
+    def test_reference_passes(self):
+        self.assertEqual(record_errors("approval-request", load("examples/superseded-envelope.json")["request"]), [])
+
+    def test_successor_cannot_be_this_request_or_proposal(self):
+        for field in ("request_id", "proposal_id"):
+            with self.subTest(field=field):
+                request = load("examples/superseded-envelope.json")["request"]
+                request["superseded_by"][field] = request[field]
+                self.assertIn("superseded request names itself as its successor", record_errors("approval-request", request))

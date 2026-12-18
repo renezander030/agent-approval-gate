@@ -1115,14 +1115,22 @@ def policy_refusal_errors(request: dict[str, Any]) -> list[str]:
     return errors
 
 
+def supersession_record_errors(request: dict[str, Any]) -> list[str]:
+    """A successor must have a distinct request and proposal identity."""
+    if request.get("terminal_reason") != "superseded":
+        return []
+    successor = request["superseded_by"]
+    if successor["request_id"] == request["request_id"] or successor["proposal_id"] == request["proposal_id"]:
+        return ["superseded request names itself as its successor"]
+    return []
+
+
 def supersession_errors(request: dict[str, Any], approvals: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[str]:
     """A superseded request points at its successor, and nothing decides it after it was replaced."""
     if request.get("terminal_reason") != "superseded":
         return []
     errors: list[str] = []
-    successor = request["superseded_by"]
-    if successor["request_id"] == request["request_id"] or successor["proposal_id"] == request["proposal_id"]:
-        errors.append("superseded request names itself as its successor")
+    errors.extend(supersession_record_errors(request))
     superseded_at = parse_time(request["terminal_at"])
     for approval in approvals:
         if parse_time(approval["decided_at"]) >= superseded_at:
@@ -2118,6 +2126,7 @@ def request_record_errors(request: dict[str, Any]) -> list[str]:
     """Local request transitions obey the request's own clock and policy."""
     errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
     errors.extend(revocation_record_errors(request))
+    errors.extend(supersession_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")
