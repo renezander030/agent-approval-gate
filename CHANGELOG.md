@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.6.1 — 2026-12-18
 
 - Reject zero trace and parent IDs in standalone correlation evidence.
 - Reject standalone self-referential rejection lifts.
