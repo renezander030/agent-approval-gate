@@ -129,3 +129,15 @@ class RelayProofTests(unittest.TestCase):
         later["relayed_at"] = "2026-04-28T09:14:28Z"
         request["relay"].insert(0, later)
         self.assertIn("relay times are not monotonic", record_errors("approval-request", request))
+
+
+class RejectionLiftProofTests(unittest.TestCase):
+    def test_lift_must_name_an_earlier_request(self):
+        approval = load("examples/approval-envelope.json")["approvals"][0]
+        approval["lifted_rejection"] = {"request_id": approval["request_id"], "approval_id": "approval_previous"}
+        self.assertTrue(record_errors("approval-record", approval))
+
+    def test_distinct_earlier_request_can_be_composed(self):
+        approval = load("examples/approval-envelope.json")["approvals"][0]
+        approval["lifted_rejection"] = {"request_id": "request_previous", "approval_id": "approval_previous"}
+        self.assertEqual(record_errors("approval-record", approval), [])

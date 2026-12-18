@@ -2168,6 +2168,8 @@ def approval_record_errors(approval: dict[str, Any]) -> list[str]:
     errors = approval_signature_errors(approval)
     if parse_time(approval["recorded_at"]) < parse_time(approval["decided_at"]):
         errors.append(f"approval {approval['approval_id']} was recorded before its decision")
+    if approval.get("lifted_rejection", {}).get("request_id") == approval["request_id"]:
+        errors.append("approval lifts a rejection of its own request")
     grant = approval.get("standing_grant")
     if grant is not None:
         if grant["use_number"] > grant["max_uses"]:

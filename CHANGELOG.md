@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reject standalone self-referential rejection lifts.
 - Enforce standalone relay chronology.
 - Enforce standalone escalation policy and pending window.
 - Reject standalone supersession pointing to its own request.
