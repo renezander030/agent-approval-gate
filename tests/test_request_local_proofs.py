@@ -27,3 +27,19 @@ class RequestParentTests(unittest.TestCase):
         envelope = load("examples/approval-envelope.json")
         envelope["request"]["parent_call_id"] = "call_unrelated"
         self.assertIn("request parent_call_id does not match proposal", validate_envelope(envelope))
+
+
+class IncludedValidationTests(unittest.TestCase):
+    def test_all_validation_records_are_checked(self):
+        envelope = load("examples/approval-envelope.json")
+        record = deepcopy(envelope["validations"][0])
+        record["validation_id"] = "validation_extra"
+        envelope["validations"].append(record)
+        witness = deepcopy(next(e for e in envelope["audit_events"] if e["event_type"] == "validation.passed"))
+        witness["event_id"] = "event_extra_validation"
+        witness["references"]["validation_id"] = record["validation_id"]
+        envelope["audit_events"].insert(2, witness)
+        refresh_audit(envelope)
+        self.assertEqual(validate_envelope(envelope), [])
+        record["checks"][-1] = deepcopy(record["checks"][0])
+        self.assertIn("validation record repeats a check name", validate_envelope(envelope))

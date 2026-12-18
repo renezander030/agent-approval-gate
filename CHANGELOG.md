@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Validate every included passed-validation proof.
 - Bind request parent call to the proposing call.
 - Reject incomplete standalone validation proofs.
 - Check standalone request expiry and transition chronology.

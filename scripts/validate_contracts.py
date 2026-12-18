@@ -1320,6 +1320,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     validation_by_id = {item["validation_id"]: item for item in validations}
     if len(validation_by_id) != len(validations):
         errors.append("validation records reuse validation_id")
+    for record in validations:
+        errors.extend(validation_record_errors(record))
     validation = validation_by_id.get(request["validation_id"])
     if validation is None:
         errors.append("request names an unknown validation record")
@@ -1330,7 +1332,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("validation record action_hash mismatch")
         if validation["outcome"] != "passed":
             errors.append("approval request was admitted without passed validation")
-        errors.extend(validation_record_errors(validation))
         if parse_time(validation["validated_at"]) > requested_at:
             errors.append("approval request predates validation")
 
