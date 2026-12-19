@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 3.6.1 — 2026-12-18
 
+- Reject zero trace and parent IDs in standalone correlation evidence.
+- Reject standalone self-referential rejection lifts.
+- Enforce standalone relay chronology.
+- Enforce standalone escalation policy and pending window.
+- Reject standalone supersession pointing to its own request.
+- Check standalone revocation time and terminal binding.
+- Reject signature requirements outside allowed policy channels.
+- Validate every included passed-validation proof.
+- Bind request parent call to the proposing call.
 - Reject incomplete standalone validation proofs.
 - Check standalone request expiry and transition chronology.
 - Refuse standalone approvals recorded before the decision.

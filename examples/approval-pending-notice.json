@@ -1,11 +1,11 @@
 {
-  "schema_version": "3.6.0",
+  "schema_version": "3.6.1",
   "notice_id": "notice_2026-04-28_parent01",
   "request_id": "req_2026-04-28_6a2d8800",
   "proposal_id": "prop_2026-04-28_b3f1a2c4",
   "call_id": "call_2026-04-28_7e19c5ad",
   "tenant": "acme-corp",
-  "action_hash": "sha256:2c8793976d50e58640936599da1bab15b356fadd919215bd3f771fca150fd1c8",
+  "action_hash": "sha256:5c9462ab5e60cf89a57d32a9dc404932ef30b30dacb2cf940cfe5dfd1f523094",
   "request_revision": 1,
   "status": "pending",
   "recipient_call_id": "call_2026-04-28_7e19a001",

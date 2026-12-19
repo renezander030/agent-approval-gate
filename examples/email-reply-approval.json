@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.6.0",
+  "schema_version": "3.6.1",
   "proposal_id": "prop_2026-04-28_b3f1a2c4",
   "call_id": "call_2026-04-28_7e19c5ad",
   "agent": {
@@ -24,9 +24,9 @@
   ],
   "action_type": "email.send",
   "payload_schema": {
-    "id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.6.0/schemas/actions/email.send.schema.json",
-    "version": "3.6.0",
-    "digest": "sha256:4486a31a1b182863e4b6f14090c22ebce0a9c12c616d9267e71cbb8d7c30fd3b"
+    "id": "https://raw.githubusercontent.com/renezander030/agent-approval-gate/v3.6.1/schemas/actions/email.send.schema.json",
+    "version": "3.6.1",
+    "digest": "sha256:c23fada3f18f3035c1dc0a0a71f69927a9b3e006f183dbf1635c1bbd0539cb9d"
   },
   "payload": {
     "from": "support@acme-corp.example",
