@@ -762,6 +762,9 @@ def policy_snapshot_errors(policy: dict[str, Any]) -> list[str]:
         expected = next((effect for effect in ("deny", "require_approval", "auto_approve") if effect in effects), "deny")
         if policy.get("outcome") != expected:
             errors.append(f"policy outcome does not follow its matched rules (expected {expected})")
+    requirements = policy["requirements"]
+    if not set(requirements.get("signature_required_channels", [])).issubset(requirements["allowed_channels"]):
+        errors.append("signature-required channels must also be allowed channels")
     fallback = policy["requirements"].get("on_evaluator_unavailable", "deny")
     if policy.get("evaluation_status") == "evaluator_unavailable" and policy.get("outcome") != "deny" and fallback != "require_human_approval":
         errors.append("unavailable evaluator must deny unless policy escalates to a human")
@@ -991,6 +994,19 @@ def lifted_rejection_errors(request: dict[str, Any], approvals: list[dict[str, A
     ]
 
 
+def revocation_record_errors(request: dict[str, Any]) -> list[str]:
+    """The request alone proves revocation expiry and its terminal timestamp."""
+    if request["status"] != "revoked":
+        return []
+    errors: list[str] = []
+    revoked_at = parse_time(request["revocation"]["revoked_at"])
+    if revoked_at >= parse_time(request["expires_at"]):
+        errors.append("revocation occurred at or after request expiry")
+    if parse_time(request["terminal_at"]) != revoked_at:
+        errors.append("revoked request terminal_at disagrees with revocation time")
+    return errors
+
+
 def revocation_errors(
     request: dict[str, Any], decision: dict[str, Any] | None, events: list[dict[str, Any]]
 ) -> list[str]:
@@ -1005,10 +1021,7 @@ def revocation_errors(
             errors.append("revocation predates the approval it withdraws")
         if request["revision"] < decision["request_revision"] + 2:
             errors.append("revoked request lacks decision and revocation revisions")
-    if revoked_at >= parse_time(request["expires_at"]):
-        errors.append("revocation occurred at or after request expiry")
-    if parse_time(request["terminal_at"]) != revoked_at:
-        errors.append("revoked request terminal_at disagrees with revocation time")
+    errors.extend(revocation_record_errors(request))
     witnesses = [event for event in events if event["event_type"] == "approval.revoked"]
     if len(witnesses) > 1:
         errors.append("audit stream records more than one revocation")
@@ -1025,15 +1038,29 @@ def revocation_errors(
     return errors
 
 
+def relay_record_errors(request: dict[str, Any]) -> list[str]:
+    """A relay's own timestamps stay in the request window and never go backward."""
+    errors: list[str] = []
+    previous_at: datetime | None = None
+    for hop in request.get("relay", []):
+        label = f"relay hop {hop['call_id']}"
+        relayed_at = parse_time(hop["relayed_at"])
+        if not parse_time(request["requested_at"]) <= relayed_at < parse_time(request["expires_at"]):
+            errors.append(f"{label} was relayed outside the request window")
+        if previous_at is not None and relayed_at < previous_at:
+            errors.append("relay times are not monotonic")
+        previous_at = relayed_at
+    return errors
+
+
 def relay_errors(
     proposal: dict[str, Any], request: dict[str, Any], approvals: list[dict[str, Any]], events: list[dict[str, Any]]
 ) -> list[str]:
     """A review climbs the delegation chain through ancestor calls; the relaying agents never decide."""
-    errors: list[str] = []
+    errors = relay_record_errors(request)
     relay = request.get("relay", [])
     ancestors = {hop["call_id"]: (index, hop["agent"]["identity"]) for index, hop in enumerate(proposal["delegation_chain"][:-1])}
     previous_index: int | None = None
-    previous_at: datetime | None = None
     for hop in relay:
         label = f"relay hop {hop['call_id']}"
         if hop["call_id"] not in ancestors:
@@ -1045,12 +1072,6 @@ def relay_errors(
             if previous_index is not None and index >= previous_index:
                 errors.append("relay hops do not climb the delegation chain nearest first")
             previous_index = index
-        relayed_at = parse_time(hop["relayed_at"])
-        if not parse_time(request["requested_at"]) <= relayed_at < parse_time(request["expires_at"]):
-            errors.append(f"{label} was relayed outside the request window")
-        if previous_at is not None and relayed_at < previous_at:
-            errors.append("relay times are not monotonic")
-        previous_at = relayed_at
     relaying_agents = {hop["agent_identity"] for hop in relay}
     for approval in approvals:
         if approval["decided_by"]["identifier"] in relaying_agents:
@@ -1102,14 +1123,22 @@ def policy_refusal_errors(request: dict[str, Any]) -> list[str]:
     return errors
 
 
+def supersession_record_errors(request: dict[str, Any]) -> list[str]:
+    """A successor must have a distinct request and proposal identity."""
+    if request.get("terminal_reason") != "superseded":
+        return []
+    successor = request["superseded_by"]
+    if successor["request_id"] == request["request_id"] or successor["proposal_id"] == request["proposal_id"]:
+        return ["superseded request names itself as its successor"]
+    return []
+
+
 def supersession_errors(request: dict[str, Any], approvals: list[dict[str, Any]], events: list[dict[str, Any]]) -> list[str]:
     """A superseded request points at its successor, and nothing decides it after it was replaced."""
     if request.get("terminal_reason") != "superseded":
         return []
     errors: list[str] = []
-    successor = request["superseded_by"]
-    if successor["request_id"] == request["request_id"] or successor["proposal_id"] == request["proposal_id"]:
-        errors.append("superseded request names itself as its successor")
+    errors.extend(supersession_record_errors(request))
     superseded_at = parse_time(request["terminal_at"])
     for approval in approvals:
         if parse_time(approval["decided_at"]) >= superseded_at:
@@ -1124,15 +1153,28 @@ def trace_id(context: dict[str, Any]) -> str:
     return context["traceparent"].split("-")[1]
 
 
+def trace_context_record_errors(record: dict[str, Any]) -> list[str]:
+    """W3C correlation identifiers cannot be all zeroes, even on one record."""
+    if "trace_context" not in record:
+        return []
+    _, trace, parent, _ = record["trace_context"]["traceparent"].split("-")
+    errors: list[str] = []
+    if set(trace) == {"0"}:
+        errors.append("trace context has an invalid trace ID")
+    if set(parent) == {"0"}:
+        errors.append("trace context has an invalid parent ID")
+    return errors
+
+
 def trace_context_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
     """Trace context correlates one lifecycle with one agent run; it never mixes traces."""
     errors: list[str] = []
     expected = trace_id(request["trace_context"]) if "trace_context" in request else None
-    if expected is not None and set(expected) == {"0"}:
-        errors.append("request trace context has an invalid trace ID")
+    errors.extend(f"request {error}" for error in trace_context_record_errors(request))
     for event in events:
         if "trace_context" not in event:
             continue
+        errors.extend(trace_context_record_errors(event))
         if expected is None:
             errors.append(f"audit event {event['event_id']} carries a trace context the request does not")
         elif trace_id(event["trace_context"]) != expected:
@@ -1140,8 +1182,8 @@ def trace_context_errors(request: dict[str, Any], events: list[dict[str, Any]]) 
     return errors
 
 
-def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
-    """Escalation notifies the actors the policy names after its delay, while the request is pending, and nothing more."""
+def escalation_record_errors(request: dict[str, Any]) -> list[str]:
+    """Check escalation timing and recipients without requiring audit witnesses."""
     errors: list[str] = []
     escalations = request.get("escalations", [])
     policy = request["policy"]["requirements"].get("escalation")
@@ -1162,6 +1204,13 @@ def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> 
         previous = escalated_at
         if not set(item["notified_actor_ids"]) <= set(policy["notify_actor_ids"]):
             errors.append(f"{label} notified an actor the policy does not name")
+    return errors
+
+
+def escalation_errors(request: dict[str, Any], events: list[dict[str, Any]]) -> list[str]:
+    """Escalation notifies the actors the policy names after its delay, while the request is pending, and nothing more."""
+    errors = escalation_record_errors(request)
+    escalations = request.get("escalations", [])
     witnesses = [event for event in events if event["event_type"] == "approval.escalated"]
     expected = sorted((parse_time(item["escalated_at"]), item["channel"]) for item in escalations)
     observed = sorted((parse_time(event["occurred_at"]), event["detail"].get("channel")) for event in witnesses
@@ -1298,6 +1347,9 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
         if request[field] != proposal[field]:
             errors.append(f"request {field} does not match proposal")
 
+    if request.get("parent_call_id") != proposal.get("parent_call_id"):
+        errors.append("request parent_call_id does not match proposal")
+
     created_at = parse_time(proposal["created_at"])
     proposal_expires_at = parse_time(proposal["expires_at"])
     requested_at = parse_time(request["requested_at"])
@@ -1317,6 +1369,8 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
     validation_by_id = {item["validation_id"]: item for item in validations}
     if len(validation_by_id) != len(validations):
         errors.append("validation records reuse validation_id")
+    for record in validations:
+        errors.extend(validation_record_errors(record))
     validation = validation_by_id.get(request["validation_id"])
     if validation is None:
         errors.append("request names an unknown validation record")
@@ -1327,7 +1381,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("validation record action_hash mismatch")
         if validation["outcome"] != "passed":
             errors.append("approval request was admitted without passed validation")
-        errors.extend(validation_record_errors(validation))
         if parse_time(validation["validated_at"]) > requested_at:
             errors.append("approval request predates validation")
 
@@ -1479,8 +1532,6 @@ def semantic_errors(envelope: dict[str, Any], schema_files: dict[str, Path] | No
             errors.append("approval policy requires distinct approvers")
     allowed_channels = set(requirements["allowed_channels"])
     signature_channels = set(requirements.get("signature_required_channels", []))
-    if not signature_channels.issubset(allowed_channels):
-        errors.append("signature-required channels must also be allowed channels")
     required_roles = set(requirements.get("required_roles", []))
     separation = requirements["separation_of_duties"]
     excluded_keys = set(separation.get("excluded_key_ids", []))
@@ -2001,7 +2052,7 @@ def authority_record_errors(authority: dict[str, Any]) -> list[str]:
 
 def audit_event_record_errors(event: dict[str, Any]) -> list[str]:
     """One event can prove its hash and recording time; its schema checks predecessor shape."""
-    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None)
+    return audit_link_errors(event, event["sequence"], event["previous_event_hash"], None) + trace_context_record_errors(event)
 
 
 def dispatch_record_errors(dispatch: dict[str, Any]) -> list[str]:
@@ -2102,6 +2153,11 @@ def validation_record_errors(record: dict[str, Any]) -> list[str]:
 def request_record_errors(request: dict[str, Any]) -> list[str]:
     """Local request transitions obey the request's own clock and policy."""
     errors = policy_snapshot_errors(request["policy"]) + policy_refusal_errors(request) + review_window_errors(request)
+    errors.extend(revocation_record_errors(request))
+    errors.extend(supersession_record_errors(request))
+    errors.extend(escalation_record_errors(request))
+    errors.extend(relay_record_errors(request))
+    errors.extend(trace_context_record_errors(request))
     requested_at, expires_at = parse_time(request["requested_at"]), parse_time(request["expires_at"])
     if requested_at >= expires_at:
         errors.append("request expires_at must be after requested_at")
@@ -2126,6 +2182,8 @@ def approval_record_errors(approval: dict[str, Any]) -> list[str]:
     errors = approval_signature_errors(approval)
     if parse_time(approval["recorded_at"]) < parse_time(approval["decided_at"]):
         errors.append(f"approval {approval['approval_id']} was recorded before its decision")
+    if approval.get("lifted_rejection", {}).get("request_id") == approval["request_id"]:
+        errors.append("approval lifts a rejection of its own request")
     grant = approval.get("standing_grant")
     if grant is not None:
         if grant["use_number"] > grant["max_uses"]:
